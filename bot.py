@@ -1284,7 +1284,24 @@ def role_menu_text(chat_id):
         lines.append(f"{emoji} {title} — {count} عضو")
     lines.extend([
         "",
-        "تعيين الرتب للأعضاء يبقى بالطريقة الحالية: رد على رسالة العضو واكتب أمر التعيين.",
+        "📌 طريقة تعيين الرتب:",
+        "رد على رسالة العضو واكتب أحد الأوامر التالية:",
+        "",
+        "⬆️ للرفع:",
+        "• رفع مالك",
+        "• رفع نائب",
+        "• رفع إداري",
+        "• رفع مشرف",
+        "• رفع مساعد",
+        "• رفع مراقب",
+        "",
+        "⬇️ للتنزيل:",
+        "• تنزيل مالك",
+        "• تنزيل نائب",
+        "• تنزيل إداري",
+        "• تنزيل مشرف",
+        "• تنزيل مساعد",
+        "• تنزيل مراقب",
     ])
     return "\n".join(lines)
 
@@ -1488,12 +1505,13 @@ async def handle_role_assignment_command(message, chat_id, actor, context, comma
         return True
     normalized = normalize_message(command).replace("_", " ")
     mapping = {
-        "رفع مالك": ("owner", False), "عزل مالك": ("owner", True),
-        "رفع نائب": ("deputy", False), "تعيين نائب": ("deputy", False),
+        "رفع مالك": ("owner", False), "عزل مالك": ("owner", True), "تنزيل مالك": ("owner", True),
+        "رفع نائب": ("deputy", False), "تعيين نائب": ("deputy", False), "عزل نائب": ("deputy", True), "تنزيل نائب": ("deputy", True),
         "تعيين اداري": ("admin", False), "تعيين إداري": ("admin", False),
-        "رفع اداري": ("admin", False), "رفع إداري": ("admin", False), "عزل اداري": ("admin", True), "عزل إداري": ("admin", True),
-        "تعيين مشرف": ("supervisor", False), "رفع مشرف": ("supervisor", False), "عزل مشرف": ("supervisor", True),
-        "عزل نائب": ("deputy", True), "عزل مساعد": ("assistant", True), "عزل مراقب": ("observer", True),
+        "رفع اداري": ("admin", False), "رفع إداري": ("admin", False), "عزل اداري": ("admin", True), "عزل إداري": ("admin", True), "تنزيل اداري": ("admin", True), "تنزيل إداري": ("admin", True),
+        "تعيين مشرف": ("supervisor", False), "رفع مشرف": ("supervisor", False), "عزل مشرف": ("supervisor", True), "تنزيل مشرف": ("supervisor", True),
+        "تعيين مساعد": ("assistant", False), "رفع مساعد": ("assistant", False), "عزل مساعد": ("assistant", True), "تنزيل مساعد": ("assistant", True),
+        "تعيين مراقب": ("observer", False), "رفع مراقب": ("observer", False), "عزل مراقب": ("observer", True), "تنزيل مراقب": ("observer", True),
     }
     item = mapping.get(normalized)
     if not item:
@@ -1559,12 +1577,12 @@ async def handle_natural_role_management(message, chat_id, actor, context):
         "supervisor": "رفع مشرف", "assistant": "تعيين مساعد", "observer": "تعيين مراقب",
     }
     remove_commands = {
-        "owner": "عزل مالك", "deputy": "عزل نائب", "admin": "عزل اداري",
-        "supervisor": "عزل مشرف", "assistant": "عزل مساعد", "observer": "عزل مراقب",
+        "owner": "تنزيل مالك", "deputy": "تنزيل نائب", "admin": "تنزيل اداري",
+        "supervisor": "تنزيل مشرف", "assistant": "تنزيل مساعد", "observer": "تنزيل مراقب",
     }
 
     assign_match = re.fullmatch(r"(?:ارفع|عين|رق|خلي)\s+(?:رتبة\s+)?(.+)", normalized)
-    explicit_remove_match = re.fullmatch(r"(?:عزل|اعزل|اسحب رتبة|شيل رتبة)\s+(.+)", normalized)
+    explicit_remove_match = re.fullmatch(r"(?:عزل|اعزل|اسحب رتبة|شيل رتبة|تنزيل|نزل)\s+(.+)", normalized)
     generic_remove = normalized in {
         "نزله من الاشراف", "نزل من الاشراف", "عزل من الاشراف",
         "نزله من الادارة", "عزل من الادارة", "نزله", "نزل", "اعزله",
