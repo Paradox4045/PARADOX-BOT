@@ -46,7 +46,7 @@ DATA_FILE = Path(os.getenv("DATA_FILE", "paradox_data.json"))
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 JAMENDO_CLIENT_ID = os.getenv("JAMENDO_CLIENT_ID", "").strip()
 
-WARN_LIMIT = 4
+WARN_LIMIT = 3
 SPAM_WINDOW_SECONDS = 6
 SPAM_MESSAGE_LIMIT = 5
 SPAM_BURST_SECONDS = 3
@@ -154,6 +154,7 @@ ROLE_COMMANDS = {
         ("عزل_مشرف", "عزل مشرف عند التفويض", "manage_roles"),
         ("الإنذارات", "مراجعة إنذارات الأعضاء", "warnings"),
         ("إزالة_إنذار", "حذف إنذار", "warnings"),
+        ("مسح_الإنذارات", "مسح كل إنذارات عضو", "warnings"),
         ("تنظيف", "حذف الرسائل المخالفة", "delete"),
         ("حالة_المجموعة", "عرض حالة المجموعة", "stats"),
     ],
@@ -161,7 +162,7 @@ ROLE_COMMANDS = {
         ("حظر", "حظر عضو", "ban"), ("فك_الحظر", "فك الحظر", "ban"),
         ("كتم", "كتم عضو", "mute"), ("فك_الكتم", "فك الكتم", "unmute"),
         ("طرد", "طرد عضو", "kick"), ("إنذار", "توجيه إنذار", "warnings"),
-        ("إزالة_إنذار", "إزالة إنذار", "warnings"), ("مسح", "حذف الرسائل", "delete"),
+        ("إزالة_إنذار", "إزالة إنذار", "warnings"), ("مسح_الإنذارات", "مسح كل إنذارات عضو", "warnings"), ("مسح", "حذف الرسائل", "delete"),
         ("تثبيت", "تثبيت رسالة", "pin"), ("إلغاء_التثبيت", "إلغاء تثبيت رسالة", "pin"),
         ("المخالفون", "عرض الأعضاء المخالفين", "stats"),
     ],
@@ -556,6 +557,11 @@ def chat_data(chat_id):
     info.setdefault("allowed_links", [])
     info.setdefault("protection_enabled", True)
     info.setdefault("warning_limit", WARN_LIMIT)
+    # ترحيل الحد الافتراضي القديم (4) إلى الحد المعتمد (3) مرة واحدة.
+    if not info.get("warning_limit_version"):
+        if int(info.get("warning_limit", WARN_LIMIT)) == 4:
+            info["warning_limit"] = WARN_LIMIT
+        info["warning_limit_version"] = 1
     info.setdefault("bot_paused", False)
     # إيقاف شامل مستقل لكل مجموعة؛ لا يمس إعدادات أو بيانات المجموعات الأخرى.
     info.setdefault("nexus_enabled", True)
@@ -4755,6 +4761,9 @@ async def handle_group_text_commands(update, context):
         "فك الحظر عنه": "إلغاء الحظر", "سامحه من الحظر": "إلغاء الحظر",
         "نبهه": "تحذير", "انذره": "تحذير",
         "امسح انذاراته": "مسح الانذارات",
+        "الغاء الانذار": "إزالة إنذار", "الغاء التحذير": "إزالة إنذار",
+        "احذف التحذير": "إزالة إنذار", "شيل الانذار": "إزالة إنذار",
+        "الغاء الانذارات": "مسح الانذارات", "امسح الانذارات": "مسح الانذارات",
         "ثبت الرسالة": "تثبيت", "ثبتها": "تثبيت",
         "شيل التثبيت": "إلغاء التثبيت", "الغ التثبيت": "إلغاء التثبيت",
         "اعرض معلوماته": "معلومات العضو", "معلوماته": "معلومات العضو",
@@ -4924,7 +4933,7 @@ async def handle_group_text_commands(update, context):
             await message.reply_text("⚠️ سجل الإنذارات\n\n" + ("\n".join(rows[:50]) if rows else "ماكو إنذارات مسجلة."))
         return True
 
-    if key in ("إزالة إنذار", "ازالة انذار"):
+    if key in ("إزالة إنذار", "ازالة انذار", "إلغاء التحذير", "الغاء التحذير"):
         if not await require_permission(message, chat.id, user, "warnings", context):
             return True
         target = await reply_target(message)
@@ -4943,6 +4952,25 @@ async def handle_group_text_commands(update, context):
             save_data()
             log_action(chat.id, user, "إزالة إنذار", target)
             await message.reply_text(f"✅ تم حذف إنذار. المتبقي: {max(0, current - 1)}.")
+        return True
+
+    if key in ("مسح الإنذارات", "مسح الانذارات", "إلغاء الإنذارات", "الغاء الانذارات"):
+        if not await require_permission(message, chat.id, user, "warnings", context):
+            return True
+        target = await reply_target(message)
+        if not target:
+            await message.reply_text("رد على رسالة العضو واكتب: مسح الإنذارات — حتى أمسح كل إنذاراته.")
+            return True
+        warnings = chat_data(chat.id)["warnings"]
+        uid = str(target.id)
+        current = int(warnings.get(uid, 0))
+        if current <= 0:
+            await message.reply_text("ℹ️ هذا العضو ما عنده إنذارات حتى أمسحها.")
+        else:
+            warnings.pop(uid, None)
+            save_data()
+            log_action(chat.id, user, "مسح جميع الإنذارات", target)
+            await message.reply_text(f"✅ تم مسح جميع إنذارات {target.full_name} (كانت {current}).")
         return True
 
     if key in ("مراقبة", "سجل المخالفات"):
@@ -5104,8 +5132,8 @@ async def issue_warning(message, chat_id, user, context, reason):
     save_data()
 
     if current >= warning_limit:
-        if uid in info["muted"]:
-            return
+        # لا نعتمد على سجل muted وحده؛ فقد يكون قديماً أو فُك الكتم يدوياً.
+        # نعيد تطبيق التقييد عند بلوغ الحد حتى لا يفلت العضو من العقوبة.
         try:
             await mute_member(chat_id, user.id, context)
             info["muted"][uid] = {"name": user.full_name}
