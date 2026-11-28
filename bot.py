@@ -738,14 +738,14 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
             await message.reply_text("⛔ الموافقة أو الرفض على طلب الحذف من صلاحية مالك هذه المجموعة فقط.")
             return True
 
+        if pending.get("status") != "pending":
+            await message.reply_text("⏳ طلب الحذف قيد المعالجة بالفعل.")
+            return True
+
         if normalized == "رفض":
             info["pending_delete_request"] = None
             save_data()
             await message.reply_text("🛑 تم رفض طلب الحذف وإلغاؤه. ما حذفت أي رسالة.")
-            return True
-
-        if pending.get("status") != "pending":
-            await message.reply_text("⏳ طلب الحذف قيد المعالجة بالفعل.")
             return True
 
         try:
