@@ -473,7 +473,8 @@ def chat_data(chat_id):
     info.setdefault("message_history", [])
     info.setdefault("pending_delete_request", None)
     info.setdefault("game_scores", {})
-    info.setdefault("game_state", None)
+    info.setdefault("game_state", None)  # توافق رجعي مع الجولات القديمة
+    info.setdefault("game_states", {})
     info.setdefault("reports", [])
     info.setdefault("scheduled_messages", [])
     info.setdefault("rules_text", "")
@@ -5535,26 +5536,44 @@ def game_leaderboard(chat_id):
         for i, item in enumerate(ranked, 1)
     )
 
+def active_game_states(info):
+    """يرجع حالات الألعاب المستقلة، وينقل الجولة القديمة دون إسقاطها."""
+    states = info.setdefault("game_states", {})
+    legacy = info.get("game_state")
+    if isinstance(legacy, dict):
+        legacy_key = str(legacy.get("game") or legacy.get("type") or "legacy")
+        if legacy_key == "text_answer":
+            legacy_key = "legacy_text"
+        states.setdefault(legacy_key, legacy)
+        info["game_state"] = None
+    return states
+
+
+def finish_game(info, game_key):
+    """ينهي لعبة واحدة فقط دون لمس الجولات الأخرى."""
+    active_game_states(info).pop(game_key, None)
+
+
 async def start_game(chat_id, message, game, starter=None):
     info = chat_data(chat_id)
-    active_game = info.get("game_state")
-    if active_game:
-        # جولة واحدة فعالة في المجموعة؛ لا تتكرر بالضغط من عضو آخر.
-        if not active_game.get("busy_warning_sent"):
-            active_game["busy_warning_sent"] = True
+    states = active_game_states(info)
+    if game in states:
+        active = states[game]
+        if not active.get("busy_warning_sent"):
+            active["busy_warning_sent"] = True
             save_data()
-            await message.reply_text("🎮 أكو لعبة شغالة حالياً! خلّصوها أولاً.")
+            await message.reply_text("🎮 هاي اللعبة إلها جولة شغالة حالياً. شاركوا بيها أو انتظروا تنتهي.")
         return
 
     state = None
     if game == "who":
         item = random.choice(WHO_QUESTIONS)
         state = {"type": "who", "answer": item["a"], "question": item["q"]}
-        prompt = "🕵️ **من أنا؟**\n" + item["q"] + "\n\nاكتبوا الجواب بالمجموعة."
+        prompt = "🕵️ **من أنا؟**\n" + item["q"] + "\n\nردّوا على رسالة اللعبة بالجواب."
     elif game == "word":
         item = random.choice(WORD_QUESTIONS)
         state = {"type": "word", "answer": item["a"], "question": item["q"]}
-        prompt = "🔤 **تحدي الكلمات**\nرتّب الحروف التالية حتى تكوّن كلمة:\n" + item["q"] + "\n\nأول عضو يكتبها صح يفوز!"
+        prompt = "🔤 **تحدي الكلمات**\nرتّب الحروف التالية حتى تكوّن كلمة:\n" + item["q"] + "\n\nأول عضو يكتبها صح يفوز! إذا أكو أكثر من لعبة شغالة، ردّوا على رسالة هذا التحدي."
     elif game == "fakkik":
         item = random.choice(FAKKIK_QUESTIONS)
         state = {"type": "fakkik", "answer": item["a"], "question": item["q"]}
@@ -5563,42 +5582,40 @@ async def start_game(chat_id, message, game, starter=None):
         if game == "kit":
             item = random.choice(GAME_QUESTIONS)
             answer = item["a"][item["correct"]]
-            title = "🎯 كت"
-            question = item["q"]
+            title, question = "🎯 كت", item["q"]
         elif game == "riddle":
             item = random.choice(RIDDLE_QUESTIONS)
             answer = item["a"]
-            title = "❓ حزورة"
-            question = item["q"]
+            title, question = "❓ حزورة", item["q"]
         elif game == "puzzle":
             item = random.choice(PUZZLE_QUESTIONS)
             answer = item["a"]
-            title = "🧩 لغز"
-            question = item["q"]
+            title, question = "🧩 لغز", item["q"]
         else:
             item = random.choice(MATH_QUESTIONS)
             answer = item["a"]
-            title = "➗ رياضيات"
-            question = item["q"]
+            title, question = "➗ رياضيات", item["q"]
         state = {"type": "text_answer", "answer": answer, "question": question}
-        prompt = f"{title}\n{question}\n\nاكتبوا الجواب برسالة هنا. أول إجابة صحيحة تربح 3 نقاط ⭐"
+        prompt = f"{title}\n{question}\n\nاكتبوا الجواب برسالة هنا. إذا أكثر من لعبة شغالة، ردّوا على رسالة اللعبة المطلوبة. أول إجابة صحيحة تربح 3 نقاط ⭐"
     elif game == "number":
         number = random.randint(1, 20)
         state = {"type": "number", "answer": str(number), "question": "خمن الرقم"}
         prompt = (
             "🔢 **خمن الرقم**\n"
             "اخترت رقماً من 1 إلى 20.\n"
-            "أول عضو يخمنه بشكل صحيح يربح 3 نقاط ⭐"
+            "أول عضو يخمنه بشكل صحيح يربح 3 نقاط ⭐\n"
+            "إذا أكو أكثر من لعبة شغالة، ردّوا على رسالة خمن الرقم."
         )
     elif game == "dice":
-        state = {"type": "dice", "participants": []}
+        state = {"type": "dice", "participants": [], "results": {}}
         if starter:
             state["started_by"] = starter.id
             state["started_by_name"] = starter.full_name
-        info["game_state"] = state
+        states[game] = state
         sent = await message.reply_text(
             "🎲 **جولة حجر النرد بدأت!**\n"
-            "كل عضو يضغط زر الرمي مرة واحدة فقط. أعلى رمية تفوز بالجولة!",
+            "كل عضو يضغط زر الرمي مرة واحدة فقط. أعلى رمية تفوز بالجولة!\n"
+            "تگدرون تلعبون ألعاب ثانية بنفس الوقت.",
             reply_markup=InlineKeyboardMarkup([[
                 InlineKeyboardButton("🎲 ارمِ النرد", callback_data="game:dice:roll")
             ]]),
@@ -5619,12 +5636,9 @@ async def start_game(chat_id, message, game, starter=None):
             state["started_by"] = starter.id
             state["started_by_name"] = starter.full_name
         keyboard = InlineKeyboardMarkup([[
-            InlineKeyboardButton(
-                f"{chr(65 + i)}. {answer}",
-                callback_data=f"game:answer:{i}",
-            )
+            InlineKeyboardButton(f"{chr(65 + i)}. {answer}", callback_data=f"game:answer:{i}")
         ] for i, answer in enumerate(item["a"])])
-        info["game_state"] = state
+        states[game] = state
         sent = await message.reply_text(
             "🧠 **تحدي المعلومات**\n" + item["q"],
             reply_markup=keyboard,
@@ -5634,11 +5648,7 @@ async def start_game(chat_id, message, game, starter=None):
         save_data()
         return
     elif game == "detective":
-        state = {
-            "type": "detective",
-            "answer": "الحارس",
-            "question": "من سرق المفتاح؟",
-        }
+        state = {"type": "detective", "answer": "الحارس", "question": "من سرق المفتاح؟"}
         prompt = (
             "🕵️ **قضية نيكسوس: المفتاح المفقود**\n"
             "ثلاثة أشخاص كانوا قرب الغرفة: الحارس، الطباخ، والبستاني.\n"
@@ -5648,7 +5658,7 @@ async def start_game(chat_id, message, game, starter=None):
         )
     elif game == "truth":
         state = {"type": "truth_choice"}
-        info["game_state"] = state
+        states[game] = state
         sent = await message.reply_text(
             "🔥 اختاروا: صراحة لو تحدي؟",
             reply_markup=InlineKeyboardMarkup([[
@@ -5662,20 +5672,28 @@ async def start_game(chat_id, message, game, starter=None):
     else:
         return
 
-    if game in ("word", "number") and starter:
+    if starter:
         state["started_by"] = starter.id
         state["started_by_name"] = starter.full_name
-    info["game_state"] = state
+    state["game"] = game
+    states[game] = state
     sent = await message.reply_text(prompt, parse_mode="Markdown")
     state["message_id"] = sent.message_id
     save_data()
 
+
 async def handle_game_text(message, chat_id, user, text, context):
     info = chat_data(chat_id)
+    states = active_game_states(info)
     normalized = normalize_game_text(text)
+
     if normalized == "الالعاب":
-        await message.reply_text("🎮 ألعاب نيكسوس\nاختاروا اللعبة أو اكتبوا أمرها مباشرة داخل المجموعة.", reply_markup=games_keyboard())
+        await message.reply_text(
+            "🎮 ألعاب نيكسوس\nاختاروا اللعبة أو اكتبوا أمرها مباشرة داخل المجموعة.",
+            reply_markup=games_keyboard(),
+        )
         return True
+
     game_commands = {
         "كت": "kit", "حزورة": "riddle", "لغز": "puzzle",
         "خمن": "number", "رياضيات": "math", "فكك": "fakkik",
@@ -5683,6 +5701,7 @@ async def handle_game_text(message, chat_id, user, text, context):
     if normalized in game_commands:
         await start_game(chat_id, message, game_commands[normalized], user)
         return True
+
     if normalized in ("المتصدرين", "متصدرين", "ترتيب الالعاب"):
         await message.reply_text(game_leaderboard(chat_id))
         return True
@@ -5690,97 +5709,130 @@ async def handle_game_text(message, chat_id, user, text, context):
         points = info["game_scores"].get(str(user.id), {}).get("points", 0)
         await message.reply_text(f"⭐ {user.first_name}، عندك {points} نقطة.")
         return True
-    # أمر إيقاف اللعبة: متاح لمالك المجموعة والمشرفين فقط.
+
     if normalized == "ايقاف اللعبة":
-        state = info.get("game_state")
-        if not state:
-            await message.reply_text("🎮 ماكو لعبة فعّالة حتى أوقفها.")
+        if not states:
+            await message.reply_text("🎮 ماكو ألعاب فعّالة حتى أوقفها.")
             return True
         if not await is_admin(chat_id, user.id, context):
             await message.reply_text("⛔ هذا الأمر خاص بمالك المجموعة والمشرفين.")
             return True
-        result_text = ""
-        if state.get("type") == "dice":
-            results = list((state.get("results") or {}).values())
-            if results:
-                best = max(int(item.get("value", 0)) for item in results)
-                winners = [item.get("name", "عضو") for item in results
-                           if int(item.get("value", 0)) == best]
-                winner_text = "، ".join(winners)
-                result_text = (
-                    f"\n🏆 أعلى رمية بالجولة: {winner_text} — {best} 🎲"
-                    if len(winners) == 1
-                    else f"\n🏆 تعادل بين {winner_text} بأعلى رمية: {best} 🎲"
-                )
+
+        summaries = []
+        for game_key, state in list(states.items()):
+            if state.get("type") == "dice":
+                results = list((state.get("results") or {}).items())
+                if results:
+                    best = max(int(item.get("value", 0)) for _, item in results)
+                    winners = [(uid, item) for uid, item in results if int(item.get("value", 0)) == best]
+                    for uid, item in winners:
+                        try:
+                            winner_id = int(uid)
+                        except (TypeError, ValueError):
+                            continue
+                        winner = type("GameWinner", (), {"id": winner_id, "full_name": item.get("name", "عضو")})()
+                        game_score(chat_id, winner, 3 if len(winners) == 1 else 1)
+                    names = "، ".join(item.get("name", "عضو") for _, item in winners)
+                    summaries.append(f"🎲 {names} — أعلى رمية {best} (نقاط الفوز أضيفت)")
+                else:
+                    summaries.append("🎲 جولة النرد انتهت بدون رميات")
             else:
-                result_text = "\nماكو أحد رمى النرد بهالجولة."
+                summaries.append(f"🎮 {game_key}")
+            states.pop(game_key, None)
+
         info["game_state"] = None
         save_data()
         await message.reply_text(
-            "🛑 تم إيقاف اللعبة الحالية. تگدرون تبدؤون لعبة جديدة هسه." + result_text
+            "🛑 تم إيقاف كل الألعاب الفعّالة بهذه المجموعة:\n" + "\n".join("• " + item for item in summaries)
         )
         return True
 
-    state = info.get("game_state")
-    if not state:
+    if not states:
         return False
-    kind = state.get("type")
-    if kind == "truth_prompt":
-        if (
-            not message.reply_to_message
-            or message.reply_to_message.message_id != int(state.get("message_id", 0))
-        ):
+
+    # لا نخلط إجابات الألعاب النصية: الرد على رسالة اللعبة يحدد الجولة المقصودة.
+    text_games = {
+        key: state for key, state in states.items()
+        if state.get("type") in ("text_answer", "fakkik", "number", "word", "who", "detective", "truth_prompt")
+    }
+    if not text_games:
+        return False
+
+    reply_id = (
+        message.reply_to_message.message_id
+        if message.reply_to_message else None
+    )
+    selected_key = None
+    if reply_id is not None:
+        selected_key = next(
+            (key for key, state in text_games.items()
+             if int(state.get("message_id", 0)) == int(reply_id)),
+            None,
+        )
+        if selected_key is None:
             return False
+    elif len(text_games) == 1:
+        selected_key = next(iter(text_games))
+    else:
+        await message.reply_text("🎮 أكو أكثر من لعبة تحتاج جواب. ردّ على رسالة اللعبة اللي تريد تجاوب بيها حتى ما تختلط الإجابات.")
+        return True
+
+    state = text_games[selected_key]
+    kind = state.get("type")
+    if kind == "truth_prompt" and int(state.get("player", 0)) != user.id:
+        return False
+
     answer = normalize_message(state.get("answer", ""))
     guess = normalized
     if kind == "detective":
         guess = re.sub(r"^(?:اتهام|اتهم)\s+", "", guess).strip()
+
     if kind == "truth_prompt":
-        if int(state.get("player", 0)) != user.id:
-            return False
         game_score(chat_id, user, 1)
-        info["game_state"] = None
+        finish_game(info, selected_key)
         save_data()
         await message.reply_text(f"👏 أحسنت {user.first_name}! كملت التحدي وربحت نقطة ⭐")
         return True
+
     if kind in ("text_answer", "fakkik"):
         if kind == "fakkik":
             guess = re.sub(r"\s+", "", guess)
             answer = re.sub(r"\s+", "", answer)
         if guess == answer:
             game_score(chat_id, user, 3)
-            info["game_state"] = None
+            finish_game(info, selected_key)
             save_data()
             await send_game_win_message(message, 3, context)
         return True
+
     if kind == "number":
         if not guess.isdigit():
             return False
-        picked = int(guess)
-        target_number = int(answer)
+        picked, target_number = int(guess), int(answer)
         if picked == target_number:
             game_score(chat_id, user, 3)
-            info["game_state"] = None
+            finish_game(info, selected_key)
             save_data()
             await send_game_win_message(message, 3, context)
         elif 1 <= picked <= 20:
             hint = "أعلى ⬆️" if picked < target_number else "أقل ⬇️"
             await message.reply_text(f"مو هذا الرقم، جرّب رقم {hint}.")
         return True
+
     if kind not in ("who", "word", "detective"):
         return False
     if guess == answer or (kind == "detective" and guess in ("الحارس", "الحارس هو السارق")):
-        game_score(chat_id, user, 3 if kind == "detective" else 2)
-        info["game_state"] = None
+        points = 3 if kind == "detective" else 2
+        game_score(chat_id, user, points)
+        finish_game(info, selected_key)
         save_data()
-        await send_game_win_message(message, 3 if kind == "detective" else 2, context)
+        await send_game_win_message(message, points, context)
         return True
     if kind == "detective" and guess in ("الطباخ", "البستاني"):
         await message.reply_text("❌ مو هذا الشخص. ناقشوا الأدلة وجربوا مرة ثانية.")
         return True
-    if kind in ("who", "word") and len(guess) > 1:
-        return False
     return False
+
 
 async def game_callback(update, context):
     query = update.callback_query
@@ -5791,43 +5843,45 @@ async def game_callback(update, context):
     if not nexus_is_enabled(message.chat.id):
         await query.answer()
         return
+
     action = query.data or ""
     chat_id = message.chat.id
     user = query.from_user
+    info = chat_data(chat_id)
+    states = active_game_states(info)
+
     if action == "game:leaders":
         await query.answer()
-        await query.message.reply_text(game_leaderboard(chat_id))
+        await message.reply_text(game_leaderboard(chat_id))
         return
     if action == "game:points":
-        points = chat_data(chat_id)["game_scores"].get(str(user.id), {}).get("points", 0)
+        points = info["game_scores"].get(str(user.id), {}).get("points", 0)
         await query.answer(f"رصيدك: {points} نقطة ⭐", show_alert=True)
         return
+
     if action.startswith("game:truth:"):
-        state = chat_data(chat_id).get("game_state") or {}
-        if (
-            state.get("type") != "truth_choice"
-            or int(state.get("message_id", 0)) != message.message_id
-        ):
+        state = states.get("truth") or {}
+        if state.get("type") != "truth_choice" or int(state.get("message_id", 0)) != message.message_id:
             await query.answer("انتهى هذا الاختيار أو لم يعد فعالاً.", show_alert=True)
             return
         mode = action.rsplit(":", 1)[1]
+        if mode not in ("truth", "dare"):
+            await query.answer("اختيار غير صالح.", show_alert=True)
+            return
         prompt = random.choice(TRUTH_PROMPTS if mode == "truth" else DARE_PROMPTS)
         await query.answer("اختيار موفق!")
         sent = await message.reply_text(("💬 صراحة: " if mode == "truth" else "😈 تحدي: ") + prompt)
-        chat_data(chat_id)["game_state"] = {
+        states["truth"] = {
             "type": "truth_prompt",
             "player": user.id,
             "message_id": sent.message_id,
-            "busy_warning_sent": bool(state.get("busy_warning_sent")),
         }
         save_data()
         return
+
     if action.startswith("game:answer:"):
-        state = chat_data(chat_id).get("game_state") or {}
-        if (
-            state.get("type") != "quiz"
-            or int(state.get("message_id", 0)) != message.message_id
-        ):
+        state = states.get("quiz") or {}
+        if state.get("type") != "quiz" or int(state.get("message_id", 0)) != message.message_id:
             await query.answer("انتهى السؤال أو لم يعد هذا الزر تابعاً له.", show_alert=True)
             return
         try:
@@ -5840,23 +5894,22 @@ async def game_callback(update, context):
             return
         if choice == int(state.get("answer", -1)):
             game_score(chat_id, user, 2)
-            chat_data(chat_id)["game_state"] = None
+            finish_game(info, "quiz")
             save_data()
-            await query.answer()
+            await query.answer("إجابة صحيحة!")
             await send_game_win_message(message, 2, context)
         else:
             await query.answer("مو صحيح، جرّب غيرك!", show_alert=True)
         return
+
     if action == "game:dice":
         await query.answer()
         await start_game(chat_id, message, "dice", user)
         return
+
     if action == "game:dice:roll":
-        state = chat_data(chat_id).get("game_state") or {}
-        if (
-            state.get("type") != "dice"
-            or int(state.get("message_id", 0)) != message.message_id
-        ):
+        state = states.get("dice") or {}
+        if state.get("type") != "dice" or int(state.get("message_id", 0)) != message.message_id:
             await query.answer("انتهت جولة النرد أو لم يعد هذا الزر فعالاً.", show_alert=True)
             return
         participants = state.setdefault("participants", [])
@@ -5871,7 +5924,6 @@ async def game_callback(update, context):
                 "name": user.full_name,
                 "value": value,
             }
-            game_score(chat_id, user, value)
             save_data()
             await query.answer(f"طلعتلك {value} 🎲")
             await message.reply_text(
@@ -5881,10 +5933,13 @@ async def game_callback(update, context):
         except TelegramError:
             await query.answer("تعذر رمي حجر النرد حالياً.", show_alert=True)
         return
-    games = {"game:who": "who", "game:word": "word", "game:number": "number",
-             "game:quiz": "quiz", "game:detective": "detective", "game:truth": "truth",
-             "game:kit": "kit", "game:riddle": "riddle", "game:puzzle": "puzzle",
-             "game:math": "math", "game:fakkik": "fakkik"}
+
+    games = {
+        "game:who": "who", "game:word": "word", "game:number": "number",
+        "game:quiz": "quiz", "game:detective": "detective", "game:truth": "truth",
+        "game:kit": "kit", "game:riddle": "riddle", "game:puzzle": "puzzle",
+        "game:math": "math", "game:fakkik": "fakkik",
+    }
     game = games.get(action)
     if game:
         await query.answer()
