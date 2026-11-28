@@ -2826,9 +2826,9 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif action == "reputation_center":
         await query.edit_message_text(
             "⭐ نظام السمعة والتقييم\n\n"
-            "المخطط المعتمد يجمع نقاط الأعضاء ومستويات السمعة والمكافآت والترقيات وترتيب الأعضاء. "
-            "سيكون مستقلاً لكل مجموعة، مع منع استغلال الرسائل المتكررة لجمع النقاط.\n\n"
-            "🗓️ الحالة: ضمن خطة التطوير، ولم يتم تفعيل نظام السمعة بعد.",
+            "النظام يعمل لكل مجموعة بصورة مستقلة: نقاط السمعة، مكافأة تحدي اليوم، وأوسمة تُحسب من النشاط والسمعة والانتصارات. "
+            "الأوامر: السمعة، نقاط سمعتي، إنجازاتي، إنجازات المجموعة (للإدارة).\n\n"
+            "✅ الحالة: متاح — استخدم الأوامر أعلاه.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("⬅️ رجوع إلى إدارة الأعضاء", callback_data="members_menu")],
                 [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
@@ -2838,8 +2838,8 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif action == "activities_center":
         await query.edit_message_text(
             "🎮 مركز التفاعل والفعاليات\n\n"
-            "يجمع التحديات والمسابقات والألعاب ونظام المكافآت وترتيب الفائزين.\n\n"
-            "الألعاب الحالية متاحة الآن، أما نظام التحديات والمسابقات الموسع فضمن خطة التطوير.",
+            "المتاح: تحدي حساب يومي، ألعاب NEXUS، استطلاعات، وإنجازات الأعضاء.\n\n"
+            "الأوامر: تحدي اليوم، استطلاع السؤال | خيار 1 | خيار 2، إنجازاتي، إنجازات المجموعة.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🎲 فتح الألعاب الحالية", callback_data="games_center")],
                 [InlineKeyboardButton("⬅️ رجوع إلى التفاعل والترحيب", callback_data="interaction_menu")],
@@ -2855,7 +2855,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "• جدولة رسالة 2h النص المراد إرساله\n"
             "• الرسائل المجدولة\n"
             "• إلغاء رسالة مجدولة 1\n\n"
-            "واجهة إدارة الإعلانات المتكاملة والتكرار الدوري ضمن خطة التطوير.",
+            "تتوفر التذكيرات الجماعية أيضاً: تذكير 2h نص التذكير، التذكيرات، وإلغاء رسالة مجدولة رقم.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("⬅️ رجوع إلى التفاعل والترحيب", callback_data="interaction_menu")],
                 [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
@@ -2974,7 +2974,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("الميزة غير معروفة.", show_alert=True)
             return
         await query.edit_message_text(
-            f"{page[0]}\n\n{page[1]}\n\n🗓️ الحالة: ضمن خطة التطوير، ولم يتم تفعيل محركها بعد.",
+            f"{page[0]}\n\n{page[1]}\n\n🟡 الحالة: نسخة تشغيلية أولية؛ تعتمد على السجلات والبيانات المتاحة ولا تدّعي تحليل محادثات غير محفوظة.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("⬅️ رجوع إلى الذكاء الاصطناعي", callback_data="ai_menu")],
                 [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
@@ -5951,6 +5951,8 @@ def nexus_feature_defaults(info):
     info.setdefault("nexus_next_daily_report_at", 0)
     info.setdefault("nexus_prediction_snapshot", {})
     info.setdefault("nexus_member_profiles", {})
+    info.setdefault("nexus_appeals", [])
+    info.setdefault("nexus_emergency_mode", False)
     return info
 
 
@@ -6290,10 +6292,189 @@ async def nexus_undo_last_action(message, chat_id, user, context):
     await message.reply_text(f"↩️ تم تنفيذ التراجع: {result} للعضو ID {target_id}.")
 
 
+def nexus_achievement_badges(chat_id, user_id):
+    """Derive achievements from this group's own non-sensitive activity."""
+    info = nexus_feature_defaults(chat_data(chat_id))
+    uid = str(user_id)
+    reputation = info.get("nexus_reputation", {}).get(uid, {})
+    profile = info.get("nexus_member_profiles", {}).get(uid, {})
+    activity = info.get("activity", {}).get(uid, {})
+    messages = max(0, int(profile.get("message_count", reputation.get("messages", activity.get("count", 0))) or 0))
+    points = max(0, int(reputation.get("points", 0) or 0))
+    wins = sum(
+        1
+        for period in ("daily", "weekly")
+        for challenge in info.get("nexus_challenges", {}).get(period, {}).values()
+        if isinstance(challenge, dict) and uid in challenge.get("participants", {})
+    )
+    badges = []
+    if messages >= 10: badges.append("🌱 بداية النشاط")
+    if messages >= 100: badges.append("🔥 عضو نشيط")
+    if messages >= 500: badges.append("💎 عضو مميز")
+    if points >= 10: badges.append("⭐ صاحب سمعة")
+    if points >= 100: badges.append("👑 أسطورة السمعة")
+    if wins >= 1: badges.append("🎯 بطل التحديات")
+    if wins >= 5: badges.append("🏆 بطل التحديات المتكرر")
+    return badges
+
+
+def nexus_achievement_summary(chat_id, user_id):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    uid = str(user_id)
+    record = info.get("nexus_reputation", {}).get(uid, {})
+    profile = info.get("nexus_member_profiles", {}).get(uid, {})
+    activity = info.get("activity", {}).get(uid, {})
+    messages = max(0, int(profile.get("message_count", record.get("messages", activity.get("count", 0))) or 0))
+    badges = nexus_achievement_badges(chat_id, user_id)
+    return (
+        "🏅 إنجازاتك في هذه المجموعة\n\n"
+        f"💬 الرسائل المسجلة: {messages}\n"
+        f"⭐ نقاط السمعة: {max(0, int(record.get('points', 0) or 0))}\n"
+        f"🎖️ الأوسمة ({len(badges)}):\n"
+        + ("\n".join("• " + badge for badge in badges) if badges else "• بعدك ما حصلت على وسام؛ استمر بالمشاركة الطبيعية.")
+    )
+
+
+def nexus_group_achievement_board(chat_id, limit=10):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    users = set(info.get("nexus_member_profiles", {})) | set(info.get("nexus_reputation", {}))
+    rows = []
+    for uid in users:
+        profile = info.get("nexus_member_profiles", {}).get(uid, {})
+        reputation = info.get("nexus_reputation", {}).get(uid, {})
+        messages = max(0, int(profile.get("message_count", reputation.get("messages", 0)) or 0))
+        badges = nexus_achievement_badges(chat_id, uid)
+        name = reputation.get("name") or info.get("activity", {}).get(uid, {}).get("name") or f"عضو {uid}"
+        rows.append((len(badges), messages, str(name)[:50]))
+    rows.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    if not rows:
+        return "🏅 ماكو إنجازات مسجلة بعد في هذه المجموعة."
+    return "🏅 لوحة إنجازات المجموعة\n\n" + "\n".join(
+        f"{index}. {name} — {count} وسام، {messages} رسالة"
+        for index, (count, messages, name) in enumerate(rows[:limit], 1)
+    )
+
+
 async def handle_nexus_feature_commands(message, chat_id, user, text, context):
     raw = (text or "").strip()
     normalized = normalize_game_text(raw)
     info = nexus_feature_defaults(chat_data(chat_id))
+
+    if normalized in ("انجازاتي", "اوسمتي"):
+        await message.reply_text(nexus_achievement_summary(chat_id, user.id))
+        return True
+    if normalized in ("انجازات المجموعة", "أوسمة المجموعة", "لوحة الانجازات"):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ لوحة إنجازات المجموعة خاصة بالإدارة.")
+        else:
+            await message.reply_text(nexus_group_achievement_board(chat_id))
+        return True
+
+    if normalized == "استئناف" or normalized.startswith("استئناف "):
+        parts = raw.split(maxsplit=1)
+        details = parts[1].strip() if len(parts) > 1 else ""
+        if not details:
+            await message.reply_text("اكتب: استئناف سبب الاعتراض على الإجراء.")
+            return True
+        appeals = info.setdefault("nexus_appeals", [])
+        pending = next((item for item in reversed(appeals) if str(item.get("user_id")) == str(user.id) and item.get("status") == "pending"), None)
+        if pending:
+            await message.reply_text(f"📨 عندك استئناف قيد المراجعة بالفعل برقم #{pending.get('id')}.")
+            return True
+        appeal_id = max([int(item.get("id", 0)) for item in appeals] or [0]) + 1
+        appeals.append({"id": appeal_id, "user_id": int(user.id), "name": user.full_name[:80], "details": details[:1000], "time": int(time.time()), "status": "pending"})
+        info["nexus_appeals"] = appeals[-100:]
+        save_data()
+        nexus_feature_event(chat_id, "appeal_submitted", user, f"استئناف رقم {appeal_id}")
+        await message.reply_text(f"📨 تم تسجيل استئنافك برقم #{appeal_id}. الإدارة تراجعه، ولا يتغير الإجراء تلقائياً.")
+        return True
+    if normalized in ("الاستئنافات", "مراجعة الاستئنافات"):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ مراجعة الاستئنافات خاصة بالإدارة.")
+            return True
+        pending = [item for item in info.get("nexus_appeals", []) if item.get("status") == "pending"]
+        if not pending:
+            await message.reply_text("📭 ماكو استئنافات بانتظار المراجعة.")
+        else:
+            rows = ["📨 الاستئنافات المعلّقة:"]
+            for item in pending[-10:]:
+                rows.append(f"\n#{item.get('id')} — {item.get('name', 'عضو')} (ID: {item.get('user_id')})\n{item.get('details', '')[:350]}\nقبول استئناف {item.get('id')} أو رفض استئناف {item.get('id')}")
+            await message.reply_text("\n".join(rows))
+        return True
+    if normalized.startswith("قبول استئناف ") or normalized.startswith("رفض استئناف "):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ حسم الاستئنافات خاص بالإدارة.")
+            return True
+        try:
+            appeal_id = int(normalized.split()[-1])
+        except (ValueError, IndexError):
+            await message.reply_text("اكتب: قبول استئناف 1 أو رفض استئناف 1")
+            return True
+        appeal = next((item for item in info.get("nexus_appeals", []) if int(item.get("id", -1)) == appeal_id), None)
+        if not appeal or appeal.get("status") != "pending":
+            await message.reply_text("ما لكيت استئناف معلّق بهذا الرقم.")
+            return True
+        accepted = normalized.startswith("قبول")
+        appeal.update({"status": "accepted" if accepted else "rejected", "reviewed_by": int(user.id), "reviewed_at": int(time.time())})
+        save_data()
+        log_action(chat_id, user, f"{'قبول' if accepted else 'رفض'} استئناف #{appeal_id}")
+        await message.reply_text(f"✅ تم تسجيل {'قبول' if accepted else 'رفض'} الاستئناف #{appeal_id}. راجع الإجراء يدوياً؛ القرار لا يغيّر الحظر أو الكتم تلقائياً.")
+        return True
+
+    if normalized in ("تفعيل وضع الطوارئ", "تشغيل وضع الطوارئ"):
+        if not await is_group_owner(chat_id, user.id, context):
+            await message.reply_text("⛔ وضع الطوارئ خاص بمالك المجموعة.")
+        else:
+            info["nexus_emergency_mode"] = True
+            save_data()
+            nexus_feature_event(chat_id, "emergency_mode_enabled", user, "تفعيل حماية الطوارئ")
+            log_action(chat_id, user, "تفعيل وضع الطوارئ")
+            await message.reply_text("🚨 تم تفعيل وضع الطوارئ: تُحذف الروابط والرسائل المحوّلة من غير الإداريين حتى إيقافه.")
+        return True
+    if normalized in ("ايقاف وضع الطوارئ", "تعطيل وضع الطوارئ"):
+        if not await is_group_owner(chat_id, user.id, context):
+            await message.reply_text("⛔ وضع الطوارئ خاص بمالك المجموعة.")
+        else:
+            info["nexus_emergency_mode"] = False
+            save_data()
+            nexus_feature_event(chat_id, "emergency_mode_disabled", user, "إيقاف حماية الطوارئ")
+            log_action(chat_id, user, "إيقاف وضع الطوارئ")
+            await message.reply_text("🟢 تم إيقاف وضع الطوارئ، وعادت إعدادات الحماية المعتادة.")
+        return True
+
+    if normalized.startswith("تذكير "):
+        if not await is_group_owner(chat_id, user.id, context):
+            await message.reply_text("⛔ جدولة التذكيرات الجماعية خاصة بمالك المجموعة.")
+            return True
+        match = re.match(r"^/?تذكير\s+(\S+)\s+(.+)$", raw, re.I)
+        seconds = parse_duration_seconds(match.group(1)) if match else None
+        body = match.group(2).strip() if match else ""
+        if seconds is None or not body:
+            await message.reply_text("اكتب: تذكير 2h نص التذكير.")
+            return True
+        items = info.setdefault("scheduled_messages", [])
+        next_id = max([int(item.get("id", 0)) for item in items] or [0]) + 1
+        due = int(time.time()) + seconds
+        items.append({"id": next_id, "due": due, "text": body[:3500], "created_by": user.id, "kind": "reminder"})
+        save_data()
+        log_action(chat_id, user, f"جدولة تذكير جماعي رقم {next_id}")
+        await message.reply_text(f"⏰ تم جدولة التذكير رقم #{next_id} في {time.strftime('%Y-%m-%d %H:%M', time.localtime(due))}.")
+        return True
+    if normalized in ("التذكيرات", "التذكيرات المجدولة"):
+        if not await is_group_owner(chat_id, user.id, context):
+            await message.reply_text("⛔ عرض التذكيرات المجدولة خاص بمالك المجموعة.")
+            return True
+        reminders = [item for item in info.get("scheduled_messages", []) if item.get("kind") == "reminder"]
+        if not reminders:
+            await message.reply_text("📭 ماكو تذكيرات مجدولة حالياً.")
+        else:
+            rows = ["⏰ التذكيرات المجدولة:"]
+            for item in reminders[:20]:
+                when = time.strftime("%Y-%m-%d %H:%M", time.localtime(int(item.get("due", 0))))
+                rows.append(f"\n#{item.get('id')} — {when}\n{item.get('text', '')[:180]}")
+            rows.append("\nلإلغاء تذكير استخدم: إلغاء رسالة مجدولة رقم التذكير")
+            await message.reply_text("\n".join(rows))
+        return True
 
     if normalized in ("السمعه", "نظام السمعه", "مركز السمعه", "ترتيب السمعه"):
         await message.reply_text(nexus_reputation_board(chat_id))
@@ -6762,7 +6943,8 @@ async def moderate(update, context):
             track_nexus_group_context(chat.id, user, text)
         await nexus_ai_reply(message, chat.id, user, text, context)
         return
-    if not chat_data(chat.id).get("protection_enabled", True):
+    emergency_mode = bool(chat_data(chat.id).get("nexus_emergency_mode", False))
+    if not chat_data(chat.id).get("protection_enabled", True) and not emergency_mode:
         if text:
             track_nexus_group_context(chat.id, user, text)
         await nexus_ai_reply(message, chat.id, user, text, context)
@@ -6783,8 +6965,8 @@ async def moderate(update, context):
         blocked = "إرسال الصوتيات مقفول"
     elif locks.get("polls") and message.poll:
         blocked = "الاستطلاعات مقفولة"
-    elif locks.get("forwards") and getattr(message, "forward_origin", None):
-        blocked = "إعادة التوجيه مقفولة"
+    elif (locks.get("forwards") or emergency_mode) and getattr(message, "forward_origin", None):
+        blocked = "إعادة التوجيه مقفولة" if not emergency_mode else "وضع الطوارئ يمنع الرسائل المحوّلة"
 
     if blocked:
         try:
@@ -6794,7 +6976,7 @@ async def moderate(update, context):
         await message.reply_text(f"🔒 {blocked}.")
         return
 
-    if locks.get("links", True) and contains_message_link(message, text):
+    if (locks.get("links", True) or emergency_mode) and contains_message_link(message, text):
         try:
             await message.delete()
         except TelegramError:
