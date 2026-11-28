@@ -5557,13 +5557,9 @@ def finish_game(info, game_key):
 async def start_game(chat_id, message, game, starter=None):
     info = chat_data(chat_id)
     states = active_game_states(info)
-    if game in states:
-        active = states[game]
-        if not active.get("busy_warning_sent"):
-            active["busy_warning_sent"] = True
-            save_data()
-            await message.reply_text("🎮 هاي اللعبة إلها جولة شغالة حالياً. شاركوا بيها أو انتظروا تنتهي.")
-        return
+    # كل جولة تحصل على معرّف مستقل؛ يمكن تشغيل أكثر من نسخة من اللعبة
+    # نفسها بالتوازي، وتُربط الإجابات/الأزرار برسالة الجولة المحددة.
+    game_key = f"{game}:{time.time_ns()}"
 
     state = None
     if game == "who":
@@ -5610,7 +5606,8 @@ async def start_game(chat_id, message, game, starter=None):
         if starter:
             state["started_by"] = starter.id
             state["started_by_name"] = starter.full_name
-        states[game] = state
+        state["game_key"] = game_key
+        states[game_key] = state
         sent = await message.reply_text(
             "🎲 **جولة حجر النرد بدأت!**\n"
             "كل عضو يضغط زر الرمي مرة واحدة فقط. أعلى رمية تفوز بالجولة!",
@@ -5636,7 +5633,8 @@ async def start_game(chat_id, message, game, starter=None):
         keyboard = InlineKeyboardMarkup([[
             InlineKeyboardButton(f"{chr(65 + i)}. {answer}", callback_data=f"game:answer:{i}")
         ] for i, answer in enumerate(item["a"])])
-        states[game] = state
+        state["game_key"] = game_key
+        states[game_key] = state
         sent = await message.reply_text(
             "🧠 **تحدي المعلومات**\n" + item["q"],
             reply_markup=keyboard,
@@ -5656,7 +5654,8 @@ async def start_game(chat_id, message, game, starter=None):
         )
     elif game == "truth":
         state = {"type": "truth_choice"}
-        states[game] = state
+        state["game_key"] = game_key
+        states[game_key] = state
         sent = await message.reply_text(
             "🔥 اختاروا: صراحة لو تحدي؟",
             reply_markup=InlineKeyboardMarkup([[
@@ -5674,7 +5673,8 @@ async def start_game(chat_id, message, game, starter=None):
         state["started_by"] = starter.id
         state["started_by_name"] = starter.full_name
     state["game"] = game
-    states[game] = state
+    state["game_key"] = game_key
+    states[game_key] = state
     sent = await message.reply_text(prompt, parse_mode="Markdown")
     state["message_id"] = sent.message_id
     save_data()
@@ -5858,8 +5858,13 @@ async def game_callback(update, context):
         return
 
     if action.startswith("game:truth:"):
-        state = states.get("truth") or {}
-        if state.get("type") != "truth_choice" or int(state.get("message_id", 0)) != message.message_id:
+        truth_key, state = next(
+            ((key, item) for key, item in states.items()
+             if item.get("type") == "truth_choice"
+             and int(item.get("message_id", 0)) == message.message_id),
+            (None, {}),
+        )
+        if truth_key is None:
             await query.answer("انتهى هذا الاختيار أو لم يعد فعالاً.", show_alert=True)
             return
         mode = action.rsplit(":", 1)[1]
@@ -5869,8 +5874,9 @@ async def game_callback(update, context):
         prompt = random.choice(TRUTH_PROMPTS if mode == "truth" else DARE_PROMPTS)
         await query.answer("اختيار موفق!")
         sent = await message.reply_text(("💬 صراحة: " if mode == "truth" else "😈 تحدي: ") + prompt)
-        states["truth"] = {
+        states[truth_key] = {
             "type": "truth_prompt",
+            "game_key": truth_key,
             "player": user.id,
             "message_id": sent.message_id,
         }
@@ -5878,8 +5884,13 @@ async def game_callback(update, context):
         return
 
     if action.startswith("game:answer:"):
-        state = states.get("quiz") or {}
-        if state.get("type") != "quiz" or int(state.get("message_id", 0)) != message.message_id:
+        quiz_key, state = next(
+            ((key, item) for key, item in states.items()
+             if item.get("type") == "quiz"
+             and int(item.get("message_id", 0)) == message.message_id),
+            (None, {}),
+        )
+        if quiz_key is None:
             await query.answer("انتهى السؤال أو لم يعد هذا الزر تابعاً له.", show_alert=True)
             return
         try:
@@ -5892,7 +5903,7 @@ async def game_callback(update, context):
             return
         if choice == int(state.get("answer", -1)):
             game_score(chat_id, user, 2)
-            finish_game(info, "quiz")
+            finish_game(info, quiz_key)
             save_data()
             await query.answer("إجابة صحيحة!")
             await send_game_win_message(message, 2, context)
@@ -5906,8 +5917,13 @@ async def game_callback(update, context):
         return
 
     if action == "game:dice:roll":
-        state = states.get("dice") or {}
-        if state.get("type") != "dice" or int(state.get("message_id", 0)) != message.message_id:
+        dice_key, state = next(
+            ((key, item) for key, item in states.items()
+             if item.get("type") == "dice"
+             and int(item.get("message_id", 0)) == message.message_id),
+            (None, {}),
+        )
+        if dice_key is None:
             await query.answer("انتهت جولة النرد أو لم يعد هذا الزر فعالاً.", show_alert=True)
             return
         participants = state.setdefault("participants", [])
