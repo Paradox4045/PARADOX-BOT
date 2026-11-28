@@ -2550,8 +2550,9 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif action == "ai_menu":
         await query.edit_message_text(
             "🧠 مركز الذكاء الاصطناعي — نيكسوس\n\n"
-            "هنا تگدر تتعرف على إعدادات نيكسوس وميزاته: "
-            "المحادثة الذكية، الذاكرة، التفاعل الاجتماعي، والتحكم بالتواصل.\n\n"
+            "هنا تگدر تتعرف على ميزات نيكسوس: المحادثة والذاكرة، المحقق الذكي، "
+            "العقل الجماعي، التنبؤ بالمشاكل، المدير التنفيذي، تحليل الشخصيات، وملخص المحادثات. "
+            "وتگدر أيضاً تتحكم بالتفاعل الاجتماعي وإعدادات الذكاء.\n\n"
             "اختار القسم اللي تريد:",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🕵️ المحقق الذكي", callback_data="ai_feature:investigator")],
