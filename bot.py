@@ -2159,7 +2159,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
             await query.answer()
             await query.edit_message_text(
-                "👑 نظام الرتب\n\n" + ("اختار المجموعة لإدارة رتبها:" if len(rows) > 1 else "ما عندك مجموعة تملك صلاحية إدارة رتبها."),
+                "👑 نظام الرتب\n\n" + ("اختار المجموعة لعرض قائمة الرتب:" if len(rows) > 1 else "ما عندك مجموعة تملك صلاحية إدارة رتبها."),
                 reply_markup=InlineKeyboardMarkup(rows),
             )
         else:
@@ -2319,6 +2319,10 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if action.startswith("ruser:"):
+        await query.answer("إدارة الصلاحيات تتم الآن من داخل المجموعة باللغة الطبيعية.", show_alert=True)
+        return
+
+    if action.startswith("ruser_legacy_disabled:"):
         try:
             _, raw_chat, raw_user = action.split(":")
             chat_id, target_id = int(raw_chat), int(raw_user)
@@ -2336,6 +2340,10 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if action.startswith("up:"):
+        await query.answer("أزرار تعديل الصلاحيات متوقفة؛ استخدم الطلب الطبيعي داخل المجموعة.", show_alert=True)
+        return
+
+    if action.startswith("up_legacy_disabled:"):
         try:
             _, raw_chat, raw_user, permission = action.split(":")
             chat_id, target_id = int(raw_chat), int(raw_user)
