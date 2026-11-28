@@ -995,27 +995,26 @@ def private_games_keyboard():
 
 
 def main_menu(user_id=None):
+    # القائمة الرئيسية المعتمدة: ثمانية أقسام ثابتة، مع إبقاء أدوات المالك
+    # الأساسي وحده داخل قسم مستقل.
     rows = [
         [
-            InlineKeyboardButton("🛡️ حماية", callback_data="management"),
-            InlineKeyboardButton("👑 نظام الرتب", callback_data="rank_system"),
+            InlineKeyboardButton("🛡️ الإدارة والحماية", callback_data="management"),
+            InlineKeyboardButton("👥 إدارة الأعضاء", callback_data="members_menu"),
         ],
         [
-            InlineKeyboardButton("📊 إحصاء", callback_data="statistics"),
+            InlineKeyboardButton("📊 الإحصائيات", callback_data="statistics"),
+            InlineKeyboardButton("🧠 الذكاء الاصطناعي", callback_data="ai_menu"),
         ],
-        [InlineKeyboardButton("🎮 الألعاب", callback_data="games_center")],
         [
-            InlineKeyboardButton("💾 النسخ الاحتياطي والاستعادة", callback_data="backup_center"),
+            InlineKeyboardButton("💬 التفاعل والترحيب", callback_data="interaction_menu"),
+            InlineKeyboardButton("🧰 الأدوات والخدمات", callback_data="tools_menu"),
         ],
-        [InlineKeyboardButton("📋 الأوامر", callback_data="commands_help")],
-        [InlineKeyboardButton("🧠 الذكاء الاصطناعي", callback_data="ai_menu")],
+        [InlineKeyboardButton("⚙️ إعدادات المجموعة", callback_data="group_settings_menu")],
     ]
     if user_id is not None and is_bot_owner(user_id):
         rows.append([InlineKeyboardButton(
-            "👥 المجموعات", callback_data="bg:list"
-        )])
-        rows.append([InlineKeyboardButton(
-            "📢 اشتراك", callback_data="force_menu"
+            "👑 إدارة البوت", callback_data="bot_owner_menu"
         )])
     return InlineKeyboardMarkup(rows)
 
@@ -2213,8 +2212,60 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if action in ("home", "back_main"):
         await query.edit_message_text(
-            "🔥 PARADOX 404\n\nاختار القسم:",
+            "🔥 PARADOX 404 — NEXUS\n\nاختار القسم:",
             reply_markup=main_menu(user.id),
+        )
+
+    elif action in ("members_menu", "interaction_menu", "tools_menu", "group_settings_menu", "bot_owner_menu"):
+        if action == "bot_owner_menu" and not is_bot_owner(user.id):
+            await query.answer("هذا القسم خاص بمالك البوت الأساسي.", show_alert=True)
+            return
+
+        menu_pages = {
+            "members_menu": (
+                "👥 إدارة الأعضاء\nاختار الأداة المطلوبة:",
+                [
+                    [InlineKeyboardButton("👑 إدارة الرتب والصلاحيات", callback_data="rank_system")],
+                    [InlineKeyboardButton("📋 أوامر الأعضاء", callback_data="voice_commands_members")],
+                    [InlineKeyboardButton("📊 إحصائيات الأعضاء", callback_data="statistics")],
+                ],
+            ),
+            "interaction_menu": (
+                "💬 التفاعل والترحيب\nاختار القسم المطلوب:",
+                [
+                    [InlineKeyboardButton("🗣️ التفاعل الاجتماعي", callback_data="ai_social_info")],
+                    [InlineKeyboardButton("👋 الترحيب والتنظيم", callback_data="group_help_welcome")],
+                    [InlineKeyboardButton("👤 التحكم بتواصل نيكسوس", callback_data="ai_contact_info")],
+                ],
+            ),
+            "tools_menu": (
+                "🧰 الأدوات والخدمات\nاختار الأداة المطلوبة:",
+                [
+                    [InlineKeyboardButton("🎮 الألعاب", callback_data="games_center")],
+                    [InlineKeyboardButton("💾 النسخ الاحتياطي والاستعادة", callback_data="backup_center")],
+                    [InlineKeyboardButton("📋 دليل الأوامر", callback_data="commands_help")],
+                ],
+            ),
+            "group_settings_menu": (
+                "⚙️ إعدادات المجموعة\nإدارة إعدادات المجموعة وأدواتها:",
+                [
+                    [InlineKeyboardButton("🛡️ إعدادات الإدارة والحماية", callback_data="management")],
+                    [InlineKeyboardButton("📋 إعدادات وأوامر المجموعة", callback_data="group_commands_help")],
+                ],
+            ),
+            "bot_owner_menu": (
+                "👑 إدارة البوت\nهذه الأدوات خاصة بالمالك الأساسي:",
+                [
+                    [InlineKeyboardButton("👥 المجموعات", callback_data="bg:list")],
+                    [InlineKeyboardButton("📢 الاشتراك الإجباري", callback_data="force_menu")],
+                ],
+            ),
+        }
+        page_text, page_rows = menu_pages[action]
+        page_rows.append([InlineKeyboardButton("⬅️ رجوع للقائمة الرئيسية", callback_data="home")])
+        await query.edit_message_text(
+            page_text,
+            reply_markup=InlineKeyboardMarkup(page_rows),
         )
 
     elif action == "management":
