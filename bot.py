@@ -1219,16 +1219,27 @@ def permissions_keyboard(chat_id, target_id):
 # PARADOX ROLE PANEL / PROTECTION DASHBOARD
 # =========================================================
 
-def role_menu_keyboard(chat_id):
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("👑 المالك", callback_data=f"ar:{chat_id}:owner"),
-         InlineKeyboardButton("💠 نائب المالك", callback_data=f"ar:{chat_id}:deputy")],
-        [InlineKeyboardButton("🛡️ الإداري", callback_data=f"ar:{chat_id}:admin"),
-         InlineKeyboardButton("🔰 المشرف", callback_data=f"ar:{chat_id}:supervisor")],
-        [InlineKeyboardButton("⚙️ المساعد", callback_data=f"ar:{chat_id}:assistant"),
-         InlineKeyboardButton("👁️ المراقب", callback_data=f"ar:{chat_id}:observer")],
-        [InlineKeyboardButton("⬅️ رجوع", callback_data="home")],
+def role_menu_text(chat_id):
+    info = chat_data(chat_id)
+    lines = ["👑 نظام الرتب والصلاحيات", "", "الرتب الحالية:"]
+    for role in ROLE_ORDER:
+        emoji, title = ROLE_INFO[role]
+        count = sum(1 for record in info.get("roles", {}).values()
+                    if isinstance(record, dict) and record.get("role") == role)
+        lines.append(f"{emoji} {title} — {count} عضو")
+    lines.extend([
+        "",
+        "إدارة الرتب والصلاحيات تتم من داخل المجموعة باللغة الطبيعية.",
+        "رد على رسالة العضو واكتب مثلاً: «ارفع مشرف» أو «نزله من الإشراف».",
+        "وللصلاحيات: «أعطه صلاحية حذف الرسائل» أو «اسحب منه صلاحية الحظر».",
+        "لا تحتاج إلى اسم أو معرف مستخدم؛ الرد يحدد الحساب بمعرّف Telegram الثابت.",
     ])
+    return "\n".join(lines)
+
+
+def role_menu_keyboard(chat_id):
+    # تبقى القائمة النصية في مكانها وترتيبها؛ لا توجد أزرار لتنفيذ إدارة الرتب.
+    return None
 
 
 def management_keyboard(chat_id, include_logs=True):
@@ -1243,21 +1254,8 @@ def management_keyboard(chat_id, include_logs=True):
 
 
 def role_detail_keyboard(chat_id, role):
-    rows = []
-    commands = ROLE_COMMANDS[role]
-    defaults = chat_data(chat_id)["role_permissions"].get(role, {})
-    for index, (command, description, permission) in enumerate(commands):
-        enabled = bool(defaults.get(permission, False))
-        mark = "✅" if enabled else "❌"
-        rows.append([InlineKeyboardButton(
-            f"{mark} /{command} — {description}",
-            callback_data=f"rp:{chat_id}:{role}:{permission}",
-        )])
-    rows.append([
-        InlineKeyboardButton("👥 أعضاء الرتبة", callback_data=f"ru:{chat_id}:{role}"),
-        InlineKeyboardButton("⬅️ رجوع", callback_data=f"rm:{chat_id}"),
-    ])
-    return InlineKeyboardMarkup(rows)
+    # تنفيذ الصلاحيات انتقل إلى اللغة الطبيعية داخل المجموعة.
+    return None
 
 
 def role_detail_text(chat_id, role):
@@ -1267,7 +1265,7 @@ def role_detail_text(chat_id, role):
         enabled = chat_data(chat_id)["role_permissions"].get(role, {}).get(permission, False)
         mark = "مفعّل" if enabled else "معطّل"
         lines.append(f"/{command} — {description} [{mark}]")
-    lines += ["", "اضغط على الأمر لتفعيل أو تعطيل صلاحيته الافتراضية لهذه الرتبة."]
+    lines += ["", "تعديل الصلاحيات يتم داخل المجموعة باللغة الطبيعية، وبصلاحية مالك المجموعة."]
     return "\n".join(lines)
 
 
@@ -1328,39 +1326,11 @@ def protection_text(chat_id):
 
 
 def role_users_keyboard(chat_id, role):
-    info = chat_data(chat_id)
-    rows = []
-    members = [
-        (uid, record) for uid, record in info["roles"].items()
-        if isinstance(record, dict) and record.get("role") == role
-    ]
-    for uid, record in members[:30]:
-        name = record.get("name") or uid
-        rows.append([InlineKeyboardButton(
-            f"👤 {name[:35]}",
-            callback_data=f"ruser:{chat_id}:{uid}",
-        )])
-    rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"ar:{chat_id}:{role}")])
-    return InlineKeyboardMarkup(rows)
+    return None
 
 
 def user_permission_keyboard(chat_id, user_id):
-    info = chat_data(chat_id)
-    record = info["roles"].get(str(user_id), {})
-    role = record.get("role")
-    rows = []
-    if role not in ROLE_ORDER:
-        return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")]])
-    all_permissions = list(dict.fromkeys(p for _, _, p in ROLE_COMMANDS[role]))
-    for permission in all_permissions:
-        default = bool(info["role_permissions"].get(role, {}).get(permission, False))
-        current = bool(record.get("overrides", {}).get(permission, default))
-        rows.append([InlineKeyboardButton(
-            f"{'✅' if current else '❌'} {permission}",
-            callback_data=f"up:{chat_id}:{user_id}:{permission}",
-        )])
-    rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"ru:{chat_id}:{role}")])
-    return InlineKeyboardMarkup(rows)
+    return None
 
 
 async def can_manage_panel(chat_id, user_id, context):
@@ -1422,9 +1392,10 @@ async def handle_role_assignment_command(message, chat_id, actor, context, comma
     mapping = {
         "رفع مالك": ("owner", False), "عزل مالك": ("owner", True),
         "رفع نائب": ("deputy", False), "تعيين نائب": ("deputy", False),
-        "تعيين اداري": ("admin", False), "تعيين إداري": ("admin", False), "تعيين مشرف": ("supervisor", False),
-        "رفع مشرف": ("supervisor", False), "عزل مشرف": ("supervisor", True),
-        "تعيين مساعد": ("assistant", False), "تعيين مراقب": ("observer", False),
+        "تعيين اداري": ("admin", False), "تعيين إداري": ("admin", False),
+        "رفع اداري": ("admin", False), "رفع إداري": ("admin", False), "عزل اداري": ("admin", True), "عزل إداري": ("admin", True),
+        "تعيين مشرف": ("supervisor", False), "رفع مشرف": ("supervisor", False), "عزل مشرف": ("supervisor", True),
+        "عزل نائب": ("deputy", True), "عزل مساعد": ("assistant", True), "عزل مراقب": ("observer", True),
     }
     item = mapping.get(normalized)
     if not item:
@@ -1448,6 +1419,13 @@ async def handle_role_assignment_command(message, chat_id, actor, context, comma
             return True
         info = chat_data(chat_id)
         old = info["roles"].get(str(target.id), {})
+        actor_role = "owner" if await is_group_owner(chat_id, actor.id, context) else assigned_role(chat_id, actor.id)
+        target_role = old.get("role")
+        actor_level = ROLE_ORDER.index(actor_role) if actor_role in ROLE_ORDER else 99
+        target_level = ROLE_ORDER.index(target_role) if target_role in ROLE_ORDER else 99
+        if target_role in ROLE_ORDER and actor_level >= target_level:
+            await message.reply_text("⛔ ما تگدر تعزل رتبة مساوية أو أعلى من رتبتك.")
+            return True
         if old.get("role") != role:
             await message.reply_text("ℹ️ هذا الشخص لا يحمل هذه الرتبة داخل PARADOX 404.")
             return True
@@ -1458,6 +1436,179 @@ async def handle_role_assignment_command(message, chat_id, actor, context, comma
     else:
         await show_role_assignment(message, chat_id, actor, target, role, context)
     return True
+
+
+async def handle_natural_role_management(message, chat_id, actor, context):
+    """إدارة الرتب والصلاحيات باللغة الطبيعية مع اعتماد الرد ومعرّف Telegram."""
+    raw = (message.text or "").strip()
+    normalized = normalize_game_text(raw)
+    normalized = re.sub(r"^(?:يا\\s+)?(?:نيكسوس|نكسوس)\\s+", "", normalized).strip()
+    for prefix in ("لو سمحت ", "رجاء ", "ممكن ", "اريد ", "نفذ "):
+        if normalized.startswith(prefix):
+            normalized = normalized[len(prefix):].strip()
+            break
+
+    role_aliases = {
+        "مالك": "owner", "المالك": "owner",
+        "نائب": "deputy", "النائب": "deputy", "نائب المالك": "deputy", "النائب المالك": "deputy",
+        "اداري": "admin", "الاداري": "admin",
+        "مشرف": "supervisor", "المشرف": "supervisor",
+        "مساعد": "assistant", "المساعد": "assistant",
+        "مراقب": "observer", "المراقب": "observer",
+    }
+    role_commands = {
+        "owner": "رفع مالك", "deputy": "رفع نائب", "admin": "تعيين اداري",
+        "supervisor": "رفع مشرف", "assistant": "تعيين مساعد", "observer": "تعيين مراقب",
+    }
+    remove_commands = {
+        "owner": "عزل مالك", "deputy": "عزل نائب", "admin": "عزل اداري",
+        "supervisor": "عزل مشرف", "assistant": "عزل مساعد", "observer": "عزل مراقب",
+    }
+
+    assign_match = re.fullmatch(r"(?:ارفع|عين|رق|خلي)\\s+(?:رتبة\\s+)?(.+)", normalized)
+    explicit_remove_match = re.fullmatch(r"(?:عزل|اعزل|اسحب رتبة|شيل رتبة)\\s+(.+)", normalized)
+    generic_remove = normalized in {
+        "نزله من الاشراف", "نزله من الادارة", "نزله", "اعزله",
+        "اعزله من منصبه", "عزله من منصبه", "رجعه عضو", "رجعه لعضو",
+        "شيل رتبته", "اسحب رتبته", "اعزله من الاشراف",
+    }
+
+    if assign_match and assign_match.group(1).strip() in role_aliases:
+        role = role_aliases[assign_match.group(1).strip()]
+        if not await reply_target(message):
+            await message.reply_text("رد على رسالة العضو واكتب «ارفع مشرف» أو اسم الرتبة المطلوبة.")
+            return True
+        await handle_role_assignment_command(message, chat_id, actor, context, role_commands[role])
+        return True
+
+    if explicit_remove_match and explicit_remove_match.group(1).strip() in role_aliases:
+        role = role_aliases[explicit_remove_match.group(1).strip()]
+        if not await reply_target(message):
+            await message.reply_text("رد على رسالة العضو واكتب «عزل مشرف» أو الرتبة التي تريد سحبها.")
+            return True
+        await handle_role_assignment_command(message, chat_id, actor, context, remove_commands[role])
+        return True
+
+    if generic_remove:
+        target = await reply_target(message)
+        if not target:
+            await message.reply_text("رد على رسالة العضو الذي تريد عزله، ثم اكتب «نزله من الإشراف» أو «اعزله من منصبه».")
+            return True
+        current = chat_data(chat_id).get("roles", {}).get(str(target.id), {}).get("role")
+        if current not in ROLE_ORDER:
+            await message.reply_text("ℹ️ هذا العضو ما عنده رتبة إدارية مسجلة في نيكسوس.")
+            return True
+        await handle_role_assignment_command(message, chat_id, actor, context, remove_commands[current])
+        return True
+
+    permission_aliases = {
+        "حظر": "ban", "الحظر": "ban", "طرد": "ban", "الحظر والطرد": "ban",
+        "كتم": "mute", "الكتم": "mute", "فك الكتم": "unmute",
+        "انذارات": "warnings", "الانذارات": "warnings",
+        "حذف": "delete", "الحذف": "delete", "حذف الرسائل": "delete", "مسح الرسائل": "delete", "تنظيف": "delete",
+        "تثبيت": "pin", "تثبيت الرسائل": "pin",
+        "احصائيات": "stats", "الاحصائيات": "stats",
+        "الحماية": "protection", "السجل": "logs", "سجل الادارة": "logs",
+        "ادارة الرتب": "manage_roles", "الرتب": "manage_roles",
+        "البلاغات": "report", "الترحيب": "welcome", "ادارة المشرفين": "admins",
+    }
+
+    if normalized in {
+        "شنو صلاحياته", "شنو صلاحياتها", "اعرض صلاحياته",
+        "اعرض صلاحياتها", "ما هي صلاحياته", "ماهي صلاحياته",
+        "شنو صلاحيات هذا العضو", "اعرض صلاحيات العضو",
+    }:
+        target = await reply_target(message)
+        if not target:
+            await message.reply_text("رد على رسالة العضو واكتب «شنو صلاحياته؟».")
+            return True
+        if not (await is_group_owner(chat_id, actor.id, context)
+                or await has_permission(chat_id, actor.id, "manage_roles", context)):
+            await message.reply_text("⛔ ما عندك صلاحية عرض صلاحيات الأعضاء.")
+            return True
+        record = chat_data(chat_id).get("roles", {}).get(str(target.id), {})
+        role = record.get("role")
+        if role not in ROLE_ORDER:
+            await message.reply_text("ℹ️ هذا العضو ما عنده رتبة إدارية مسجلة في نيكسوس.")
+            return True
+        overrides = record.get("overrides", {})
+        defaults = chat_data(chat_id).get("role_permissions", {}).get(role, {})
+        lines = [f"👤 صلاحيات {record.get('name') or target.full_name} ({target.id})", f"الرتبة: {ROLE_INFO[role][1]}", ""]
+        for permission in dict.fromkeys(p for _, _, p in ROLE_COMMANDS[role]):
+            enabled = bool(overrides.get(permission, defaults.get(permission, False)))
+            lines.append(f"{'✅' if enabled else '❌'} {PERMISSIONS.get(permission, permission)}")
+        await message.reply_text("\\n".join(lines))
+        return True
+
+    permission_change = re.fullmatch(
+        r"(?:اعطه|امنحه|اعطيه|خلي عنده)\\s+صلاحية\\s+(.+)", normalized
+    )
+    permission_revoke = re.fullmatch(
+        r"(?:اسحب منه|شيل منه|امنعه من)\\s+صلاحية\\s+(.+)", normalized
+    )
+    if permission_change or permission_revoke:
+        target = await reply_target(message)
+        if not target:
+            await message.reply_text("رد على رسالة العضو واكتب «أعطه صلاحية حذف الرسائل» أو «اسحب منه صلاحية الحظر».")
+            return True
+        if not await is_group_owner(chat_id, actor.id, context):
+            await message.reply_text("⛔ منح وسحب الصلاحيات الفردية خاص بمالك المجموعة.")
+            return True
+        permission_name = (permission_change or permission_revoke).group(1).strip()
+        permission = permission_aliases.get(permission_name)
+        record = chat_data(chat_id).get("roles", {}).get(str(target.id))
+        if not permission or not record or record.get("role") not in ROLE_ORDER:
+            await message.reply_text("⚠️ الصلاحية غير معروفة أو العضو لا يحمل رتبة في نيكسوس.")
+            return True
+        role = record["role"]
+        if role == "owner":
+            await message.reply_text("⛔ صلاحيات المالك كاملة وثابتة.")
+            return True
+        if permission not in {p for _, _, p in ROLE_COMMANDS[role]}:
+            await message.reply_text("⚠️ هذه الصلاحية غير موجودة ضمن صلاحيات رتبة هذا العضو.")
+            return True
+        enabled = bool(permission_change)
+        overrides = record.setdefault("overrides", {})
+        default = bool(chat_data(chat_id)["role_permissions"].get(role, {}).get(permission, False))
+        if enabled == default:
+            overrides.pop(permission, None)
+        else:
+            overrides[permission] = enabled
+        save_data()
+        log_action(chat_id, actor, ("منح" if enabled else "سحب") + f" صلاحية {permission}", target)
+        await message.reply_text(f"✅ تم {'منح' if enabled else 'سحب'} صلاحية {PERMISSIONS.get(permission, permission)} من {target.full_name}.")
+        return True
+
+    role_default_match = re.fullmatch(
+        r"(?:فعل|شغل|امنح)\\s+صلاحية\\s+(.+?)\\s+(?:لل|ل|على)\\s*(.+)", normalized
+    )
+    role_default_revoke = re.fullmatch(
+        r"(?:عطل|اوقف|اسحب)\\s+صلاحية\\s+(.+?)\\s+(?:من|لل|ل|على)\\s*(.+)", normalized
+    )
+    if role_default_match or role_default_revoke:
+        match = role_default_match or role_default_revoke
+        permission = permission_aliases.get(match.group(1).strip())
+        role = role_aliases.get(match.group(2).strip())
+        if not role or not permission:
+            await message.reply_text("⚠️ حدد رتبة وصلاحية موجودتين في نظام نيكسوس.")
+            return True
+        if not await is_group_owner(chat_id, actor.id, context):
+            await message.reply_text("⛔ تعديل الصلاحيات الافتراضية للرتب خاص بمالك المجموعة.")
+            return True
+        if role == "owner":
+            await message.reply_text("⛔ صلاحيات المالك كاملة وثابتة.")
+            return True
+        if permission not in {p for _, _, p in ROLE_COMMANDS[role]}:
+            await message.reply_text("⚠️ هذه الصلاحية غير موجودة ضمن الرتبة المحددة.")
+            return True
+        enabled = bool(role_default_match)
+        chat_data(chat_id)["role_permissions"].setdefault(role, dict(ROLE_DEFAULTS.get(role, {})))[permission] = enabled
+        save_data()
+        log_action(chat_id, actor, f"{'تفعيل' if enabled else 'تعطيل'} صلاحية {permission} لرتبة {ROLE_INFO[role][1]}")
+        await message.reply_text(f"✅ تم {'تفعيل' if enabled else 'تعطيل'} صلاحية {PERMISSIONS.get(permission, permission)} لرتبة {ROLE_INFO[role][1]}.")
+        return True
+
+    return False
 
 
 async def render_group_stats(chat_id, context):
@@ -1985,10 +2136,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await query.answer("ما عندك صلاحية إدارة رتب هذه المجموعة.", show_alert=True)
                 return
             await query.answer()
-            await query.edit_message_text(
-                "👑 نظام الرتب\nاختار الرتبة التي تريد إدارتها:",
-                reply_markup=role_menu_keyboard(chat_id),
-            )
+            await query.edit_message_text(role_menu_text(chat_id))
         return
 
     if action.startswith("rm:"):
@@ -2001,10 +2149,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("ما عندك صلاحية إدارة رتب هذه المجموعة.", show_alert=True)
             return
         await query.answer()
-        await query.edit_message_text(
-            "👑 نظام الرتب\nاختار الرتبة التي تريد إدارتها:",
-            reply_markup=role_menu_keyboard(chat_id),
-        )
+        await query.edit_message_text(role_menu_text(chat_id))
         return
 
     if action.startswith("sec:"):
@@ -2096,10 +2241,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("ما عندك صلاحية عرض هذه الرتبة.", show_alert=True)
             return
         await query.answer()
-        await query.edit_message_text(
-            role_detail_text(chat_id, role),
-            reply_markup=role_detail_keyboard(chat_id, role),
-        )
+        await query.edit_message_text(role_detail_text(chat_id, role))
         return
 
     if action.startswith("rp:"):
@@ -2157,8 +2299,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         record = chat_data(chat_id)["roles"].get(str(target_id), {})
         await query.answer()
         await query.edit_message_text(
-            f"👤 صلاحيات {record.get('name', target_id)}\nفعّل أو عطّل صلاحيات هذا الشخص بشكل مستقل:",
-            reply_markup=user_permission_keyboard(chat_id, target_id),
+            f"👤 صلاحيات {record.get('name', target_id)}\nرد على رسالة هذا العضو داخل المجموعة واطلب منح أو سحب الصلاحية باللغة الطبيعية.",
         )
         return
 
@@ -4221,6 +4362,9 @@ async def handle_group_text_commands(update, context):
 
     # قائمة تجاهل نيكسوس مستقلة لكل مجموعة.
     if str(user.id) in chat_data(chat.id).get("nexus_silenced_users", {}):
+        return True
+
+    if await handle_natural_role_management(message, chat.id, user, context):
         return True
 
     text = (message.text or "").strip()
