@@ -3303,6 +3303,31 @@ async def private_settings_text(update, context):
         )
 
 
+def validate_full_backup(candidate):
+    """Validate the full backup shape before replacing the live data file."""
+    if (
+        not isinstance(candidate, dict)
+        or not isinstance(candidate.get("chats"), dict)
+        or not isinstance(candidate.get("settings"), dict)
+    ):
+        raise ValueError("Invalid backup structure")
+
+    candidate.setdefault("bot_groups", {})
+    if not isinstance(candidate["bot_groups"], dict):
+        raise ValueError("Invalid bot_groups section")
+    if any(not isinstance(info, dict) for info in candidate["chats"].values()):
+        raise ValueError("Invalid group data record")
+    if any(not isinstance(info, dict) for info in candidate["bot_groups"].values()):
+        raise ValueError("Invalid bot group record")
+    if not isinstance(candidate["settings"].get("nexus_silenced_users", {}), dict):
+        raise ValueError("Invalid private settings section")
+
+    candidate["settings"].setdefault("force_channel", None)
+    candidate["settings"].setdefault("force_channel_url", None)
+    candidate["settings"].setdefault("nexus_silenced_users", {})
+    return candidate
+
+
 async def import_data_backup(update, context):
     global data
     message = update.effective_message
@@ -3316,17 +3341,9 @@ async def import_data_backup(update, context):
     try:
         telegram_file = await context.bot.get_file(document.file_id)
         raw = await telegram_file.download_as_bytearray()
-        candidate = json.loads(bytes(raw).decode("utf-8"))
-        if (
-            not isinstance(candidate, dict)
-            or not isinstance(candidate.get("chats"), dict)
-            or not isinstance(candidate.get("settings"), dict)
-        ):
-            raise ValueError("Invalid backup structure")
-        candidate["settings"].setdefault("force_channel", None)
-        candidate["settings"].setdefault("force_channel_url", None)
-        candidate["settings"].setdefault("nexus_silenced_users", {})
-        candidate.setdefault("bot_groups", {})
+        candidate = validate_full_backup(
+            json.loads(bytes(raw).decode("utf-8"))
+        )
         DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
 
         # احتفظ بالملف الحالي قبل استبداله، وأوقف الاستيراد إذا تعذر إنشاء النسخة.
