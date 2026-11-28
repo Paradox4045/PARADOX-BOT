@@ -5772,8 +5772,9 @@ async def handle_game_text(message, chat_id, user, text, context):
     elif len(text_games) == 1:
         selected_key = next(iter(text_games))
     else:
-        await message.reply_text("🎮 أكو أكثر من لعبة تحتاج جواب. ردّ على رسالة اللعبة اللي تريد تجاوب بيها حتى ما تختلط الإجابات.")
-        return True
+        # إذا كانت أكثر من جولة نصية فعّالة ولم يرد العضو على رسالة لعبة،
+        # نتجاهل الرسالة بهدوء ولا نرسل تنبيهًا؛ تبقى المحادثة طبيعية.
+        return False
 
     state = text_games[selected_key]
     kind = state.get("type")
