@@ -86,6 +86,26 @@ class DataSafetyTests(unittest.TestCase):
         self.assertNotIn("not-a-chat-id", bot.group_message_history)
         self.assertEqual(list(bot.group_message_history[-1003]), [{"id": 7, "date": 123}])
 
+    def test_full_backup_rejects_malformed_group_sections(self):
+        with self.assertRaises(ValueError):
+            bot.validate_full_backup({
+                "chats": {"-1001": []},
+                "settings": {},
+                "bot_groups": {},
+            })
+        with self.assertRaises(ValueError):
+            bot.validate_full_backup({
+                "chats": {},
+                "settings": {},
+                "bot_groups": [],
+            })
+
+    def test_full_backup_accepts_legacy_backup_without_bot_groups(self):
+        backup = {"chats": {"-1001": {}}, "settings": {}}
+        validated = bot.validate_full_backup(backup)
+        self.assertEqual(validated["bot_groups"], {})
+        self.assertIsInstance(validated["settings"]["nexus_silenced_users"], dict)
+
 
 
 class BackgroundTaskLifecycleTests(unittest.IsolatedAsyncioTestCase):
