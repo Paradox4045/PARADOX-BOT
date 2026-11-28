@@ -5681,7 +5681,7 @@ async def handle_game_text(message, chat_id, user, text, context):
         "خمن": "number", "رياضيات": "math", "فكك": "fakkik",
     }
     if normalized in game_commands:
-        await start_game(chat_id, message, game_commands[normalized])
+        await start_game(chat_id, message, game_commands[normalized], user)
         return True
     if normalized in ("المتصدرين", "متصدرين", "ترتيب الالعاب"):
         await message.reply_text(game_leaderboard(chat_id))
@@ -5699,9 +5699,26 @@ async def handle_game_text(message, chat_id, user, text, context):
         if not await is_admin(chat_id, user.id, context):
             await message.reply_text("⛔ هذا الأمر خاص بمالك المجموعة والمشرفين.")
             return True
+        result_text = ""
+        if state.get("type") == "dice":
+            results = list((state.get("results") or {}).values())
+            if results:
+                best = max(int(item.get("value", 0)) for item in results)
+                winners = [item.get("name", "عضو") for item in results
+                           if int(item.get("value", 0)) == best]
+                winner_text = "، ".join(winners)
+                result_text = (
+                    f"\n🏆 أعلى رمية بالجولة: {winner_text} — {best} 🎲"
+                    if len(winners) == 1
+                    else f"\n🏆 تعادل بين {winner_text} بأعلى رمية: {best} 🎲"
+                )
+            else:
+                result_text = "\nماكو أحد رمى النرد بهالجولة."
         info["game_state"] = None
         save_data()
-        await message.reply_text("🛑 تم إيقاف اللعبة الحالية. تگدرون تبدؤون لعبة جديدة هسه.")
+        await message.reply_text(
+            "🛑 تم إيقاف اللعبة الحالية. تگدرون تبدؤون لعبة جديدة هسه." + result_text
+        )
         return True
 
     state = info.get("game_state")
@@ -5728,8 +5745,8 @@ async def handle_game_text(message, chat_id, user, text, context):
         return True
     if kind in ("text_answer", "fakkik"):
         if kind == "fakkik":
-            guess = re.sub(r"\\s+", "", guess)
-            answer = re.sub(r"\\s+", "", answer)
+            guess = re.sub(r"\s+", "", guess)
+            answer = re.sub(r"\s+", "", answer)
         if guess == answer:
             game_score(chat_id, user, 3)
             info["game_state"] = None
