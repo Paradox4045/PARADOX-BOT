@@ -71,6 +71,23 @@ class DataSafetyTests(unittest.TestCase):
         self.assertEqual(bot.data["chats"]["-1001"]["warnings"]["10"], 2)
         self.assertEqual(bot.data["chats"]["-1002"]["warnings"]["20"], 88)
 
+    def test_two_backups_created_in_same_second_do_not_overwrite(self):
+        data_file = self.root / "paradox_data.json"
+        bot.data = {
+            "chats": {"-1004": {"warnings": {}, "message_history": []}},
+            "bot_groups": {},
+            "settings": {},
+        }
+        with (
+            patch.object(bot, "DATA_FILE", data_file),
+            patch.object(bot.time, "time", return_value=1_800_000_000),
+        ):
+            first = bot.create_group_backup(-1004)
+            second = bot.create_group_backup(-1004)
+
+        self.assertNotEqual(first, second)
+        self.assertEqual(len(bot.list_group_backups(-1004)), 2)
+
     def test_message_history_rebuild_skips_invalid_chat_ids(self):
         bot.data = {
             "chats": {
