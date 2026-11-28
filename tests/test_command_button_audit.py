@@ -55,7 +55,7 @@ class CommandAndButtonAuditTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(bot, "BOT_OWNER_ID", str(user_id)):
             await bot.menu_callback(update, SimpleNamespace())
 
-        self.assertEqual(query.edited_text, "🔥 PARADOX 404\n\nاختار القسم:")
+        self.assertEqual(query.edited_text, "🔥 PARADOX 404 — NEXUS\n\nاختار القسم:")
         self.assertIsNotNone(query.reply_markup)
 
     async def test_private_buttons_cannot_bypass_forced_subscription(self):
