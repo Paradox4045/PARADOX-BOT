@@ -730,22 +730,22 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
 
     pending = info.get("pending_delete_request")
 
-    # The primary bot owner approves/rejects only the pending request in this group.
-    if normalized in ("موافق", "اي موافق", "نعم موافق", "نفذ", "ارفض", "رفض", "الغ الطلب", "الغاء الطلب"):
+    # Only this group's owner may approve or reject its one pending request.
+    if normalized in ("موافق", "رفض"):
         if not pending:
             return False
-        if not is_bot_owner(user.id):
-            await message.reply_text("⛔ الموافقة أو الرفض على طلب الحذف من صلاحية مالك البوت الأساسي فقط.")
-            return True
-
-        if normalized in ("ارفض", "رفض", "الغ الطلب", "الغاء الطلب"):
-            info["pending_delete_request"] = None
-            save_data()
-            await message.reply_text("🛑 تم رفض طلب الحذف وإلغاؤه. ما حذفت أي رسالة.")
+        if not await is_group_owner(chat_id, user.id, context):
+            await message.reply_text("⛔ الموافقة أو الرفض على طلب الحذف من صلاحية مالك هذه المجموعة فقط.")
             return True
 
         if pending.get("status") != "pending":
             await message.reply_text("⏳ طلب الحذف قيد المعالجة بالفعل.")
+            return True
+
+        if normalized == "رفض":
+            info["pending_delete_request"] = None
+            save_data()
+            await message.reply_text("🛑 تم رفض طلب الحذف وإلغاؤه. ما حذفت أي رسالة.")
             return True
 
         try:
@@ -795,7 +795,7 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
         log_action(
             chat_id,
             user,
-            f"حذف بموافقة مالك البوت: {len(deleted_ids)} رسالة",
+            f"حذف بموافقة مالك المجموعة: {len(deleted_ids)} رسالة",
         )
         result_text = (
             "🗑️ اكتمل طلب الحذف بموافقتك.\n"
@@ -880,13 +880,42 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
     }
     save_data()
 
+    owner_user = None
+    try:
+        # Telegram creator is the authoritative group owner.
+        administrators = await context.bot.get_chat_administrators(chat_id)
+        owner_member = next(
+            (member for member in administrators if member.status == "creator"),
+            None,
+        )
+        if owner_member:
+            owner_user = owner_member.user
+        else:
+            # Also support the bot's existing custom owner role when configured.
+            for raw_user_id, role_record in info.get("roles", {}).items():
+                if not isinstance(role_record, dict) or role_record.get("role") != "owner":
+                    continue
+                if str(raw_user_id).isdigit():
+                    candidate = await get_member(chat_id, int(raw_user_id), context)
+                    if is_active_group_member(candidate):
+                        owner_user = candidate.user
+                        break
+    except TelegramError:
+        owner_user = None
+
+    owner_tag = (
+        f"@{owner_user.username}"
+        if owner_user and owner_user.username
+        else "مالك المجموعة (لا يوجد username ظاهر)"
+    )
     await message.reply_text(
         "📝 وصل طلب حذف الرسائل.\n"
+        f"🔔 {owner_tag}\n"
         f"👤 العضو: {target_name}\n"
         f"📨 عدد الرسائل المحددة: {len(message_ids)}\n"
-        "🔐 بانتظار موافقة مالك البوت الأساسي داخل المجموعة.\n"
+        "🔐 بانتظار موافقة مالك المجموعة.\n"
         "للتنفيذ يكتب المالك: موافق\n"
-        "للإلغاء يكتب: ارفض"
+        "للإلغاء يكتب: رفض"
     )
     return True
 
