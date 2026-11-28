@@ -149,7 +149,7 @@ ROLE_COMMANDS = {
     "deputy": [
         ("حظر", "حظر عضو", "ban"), ("فك_الحظر", "فك الحظر", "ban"),
         ("كتم", "كتم عضو", "mute"), ("فك_الكتم", "فك الكتم", "unmute"),
-        ("طرد", "طرد عضو", "ban"), ("رفع_مشرف", "تعيين مشرف عند التفويض", "manage_roles"),
+        ("طرد", "طرد عضو", "kick"), ("رفع_مشرف", "تعيين مشرف عند التفويض", "manage_roles"),
         ("عزل_مشرف", "عزل مشرف عند التفويض", "manage_roles"),
         ("الإنذارات", "مراجعة إنذارات الأعضاء", "warnings"),
         ("إزالة_إنذار", "حذف إنذار", "warnings"),
@@ -159,7 +159,7 @@ ROLE_COMMANDS = {
     "admin": [
         ("حظر", "حظر عضو", "ban"), ("فك_الحظر", "فك الحظر", "ban"),
         ("كتم", "كتم عضو", "mute"), ("فك_الكتم", "فك الكتم", "mute"),
-        ("طرد", "طرد عضو", "ban"), ("إنذار", "توجيه إنذار", "warnings"),
+        ("طرد", "طرد عضو", "kick"), ("إنذار", "توجيه إنذار", "warnings"),
         ("إزالة_إنذار", "إزالة إنذار", "warnings"), ("مسح", "حذف الرسائل", "delete"),
         ("تثبيت", "تثبيت رسالة", "pin"), ("إلغاء_التثبيت", "إلغاء تثبيت رسالة", "pin"),
         ("المخالفون", "عرض الأعضاء المخالفين", "stats"),
@@ -167,7 +167,7 @@ ROLE_COMMANDS = {
     "supervisor": [
         ("إنذار", "إنذار عضو", "warnings"), ("كتم", "كتم عضو", "mute"),
         ("فك_الكتم", "فك الكتم عند التفويض", "unmute"), ("حذف", "حذف رسالة", "delete"),
-        ("طرد", "طرد عضو عند التفويض", "ban"),
+        ("طرد", "طرد عضو عند التفويض", "kick"),
         ("معلومات_عضو", "عرض معلومات العضو", "stats"),
         ("الإبلاغ", "إرسال بلاغ للإدارة", "report"),
     ],
@@ -187,26 +187,67 @@ ROLE_COMMANDS = {
         ("معلومات_عضو", "الاطلاع على معلومات العضو", "stats"),
     ],
 }
+ROLE_PERMISSION_KEYS = (
+    "assign_owner", "assign_roles", "manage_permissions", "bot_control",
+    "logs", "ban", "kick", "mute", "unmute", "warnings", "delete",
+    "pin", "stats", "protection", "admins", "report", "welcome",
+    "manage_roles",
+)
+
 ROLE_DEFAULTS = {
-    "owner": {key: True for key in ("assign_owner", "assign_roles", "manage_permissions", "bot_control", "logs", "ban", "mute", "unmute", "warnings", "delete", "pin", "stats", "protection", "admins", "report", "welcome", "manage_roles")},
-    "deputy": {key: True for key in ("ban", "mute", "unmute", "warnings", "delete", "stats", "logs", "report", "manage_roles")},
-    "admin": {key: True for key in ("ban", "mute", "unmute", "warnings", "delete", "pin", "stats", "protection", "report")},
-    "supervisor": {key: True for key in ("mute", "warnings", "delete", "stats", "report")},
-    "assistant": {key: True for key in ("stats", "report")},
+    "owner": {key: True for key in ROLE_PERMISSION_KEYS},
+    "deputy": {key: True for key in ROLE_PERMISSION_KEYS if key != "assign_owner"},
+    "admin": {key: True for key in (
+        "ban", "kick", "mute", "unmute", "warnings", "delete", "pin",
+        "stats", "protection", "report", "welcome", "logs",
+    )},
+    "supervisor": {key: True for key in (
+        "ban", "kick", "mute", "unmute", "warnings", "delete", "pin",
+        "stats", "logs", "report",
+    )},
+    "assistant": {key: True for key in (
+        "mute", "unmute", "delete", "stats", "logs", "report",
+    )},
     "observer": {key: True for key in ("stats", "logs", "report")},
 }
 
+# عناصر واجهة الصلاحيات: كل عنصر ظاهر يتحكم بمفتاح أو مجموعة مفاتيح
+# داخل نظام الصلاحيات الحالي حتى لا تتعطل الوظائف القديمة.
+ROLE_PANEL_PERMISSIONS = [
+    ("ban", "حظر الأعضاء", ("ban",)),
+    ("kick", "طرد الأعضاء", ("kick",)),
+    ("mute", "تقييد الأعضاء", ("mute",)),
+    ("unmute", "فك التقييد", ("unmute",)),
+    ("delete", "حذف الرسائل", ("delete",)),
+    ("pin", "تثبيت الرسائل", ("pin",)),
+    ("welcome", "إدارة الترحيب", ("welcome",)),
+    ("protection", "إدارة الحماية", ("protection",)),
+    ("stats", "عرض الإحصائيات", ("stats",)),
+    ("monitor", "مراقبة المجموعة", ("logs", "warnings", "report")),
+    ("manage_roles", "إدارة الرتب", ("manage_roles", "assign_roles", "manage_permissions", "admins")),
+    ("bot_control", "إدارة إعدادات البوت", ("bot_control",)),
+]
+
+ROLE_PANEL_PERMISSION_MAP = {
+    key: backend_keys for key, _label, backend_keys in ROLE_PANEL_PERMISSIONS
+}
+
 PERMISSIONS = {
-    "protection": "الحماية",
-    "mute": "الكتم",
-    "unmute": "فك الكتم",
-    "ban": "الحظر والطرد",
+    "protection": "إدارة الحماية",
+    "mute": "تقييد الأعضاء",
+    "unmute": "فك التقييد",
+    "ban": "حظر الأعضاء",
+    "kick": "طرد الأعضاء",
     "warnings": "الإنذارات",
-    "delete": "حذف الرسائل والتنظيف",
+    "delete": "حذف الرسائل",
     "pin": "تثبيت الرسائل",
-    "stats": "الإحصائيات والقوائم",
+    "stats": "عرض الإحصائيات",
     "logs": "سجل الإدارة",
     "admins": "إدارة المشرفين",
+    "report": "البلاغات",
+    "welcome": "إدارة الترحيب",
+    "manage_roles": "إدارة الرتب",
+    "bot_control": "إدارة إعدادات البوت",
 }
 
 LOCK_TYPES = {
@@ -493,6 +534,14 @@ def chat_data(chat_id):
         info["role_permissions"].setdefault(role, {})
         for permission, enabled in ROLE_DEFAULTS.get(role, {}).items():
             info["role_permissions"][role].setdefault(permission, enabled)
+    # ترحيل افتراضي لمرة واحدة إلى التوزيع المعتمد، مع الاحتفاظ بأي مفاتيح قديمة
+    # وبجميع التجاوزات الفردية المحفوظة لكل عضو.
+    if int(info.get("role_permissions_version", 0) or 0) < 2:
+        for role in ROLE_ORDER:
+            saved_permissions = info["role_permissions"].setdefault(role, {})
+            saved_permissions.update(ROLE_DEFAULTS.get(role, {}))
+        info["role_permissions_version"] = 2
+        save_data()
     info.setdefault("protection_exemptions", [])
     info.setdefault("bad_words_enabled", True)
     info.setdefault("bot_join_monitor", True)
@@ -1221,25 +1270,40 @@ def permissions_keyboard(chat_id, target_id):
 
 def role_menu_text(chat_id):
     info = chat_data(chat_id)
-    lines = ["👑 نظام الرتب والصلاحيات", "", "الرتب الحالية:"]
+    lines = [
+        "👑 نظام الرتب والصلاحيات",
+        "",
+        "اختار الرتبة حتى تعرض صلاحياتها الافتراضية وتتحكم بيها:",
+    ]
     for role in ROLE_ORDER:
         emoji, title = ROLE_INFO[role]
-        count = sum(1 for record in info.get("roles", {}).values()
-                    if isinstance(record, dict) and record.get("role") == role)
+        count = sum(
+            1 for record in info.get("roles", {}).values()
+            if isinstance(record, dict) and record.get("role") == role
+        )
         lines.append(f"{emoji} {title} — {count} عضو")
     lines.extend([
         "",
-        "إدارة الرتب والصلاحيات تتم من داخل المجموعة باللغة الطبيعية.",
-        "رد على رسالة العضو واكتب مثلاً: «ارفع مشرف» أو «نزله من الإشراف».",
-        "وللصلاحيات: «أعطه صلاحية حذف الرسائل» أو «اسحب منه صلاحية الحظر».",
-        "لا تحتاج إلى اسم أو معرف مستخدم؛ الرد يحدد الحساب بمعرّف Telegram الثابت.",
+        "تعيين الرتب للأعضاء يبقى بالطريقة الحالية: رد على رسالة العضو واكتب أمر التعيين.",
     ])
     return "\n".join(lines)
 
 
 def role_menu_keyboard(chat_id):
-    # تبقى القائمة النصية في مكانها وترتيبها؛ لا توجد أزرار لتنفيذ إدارة الرتب.
-    return None
+    info = chat_data(chat_id)
+    rows = []
+    for role in ROLE_ORDER:
+        emoji, title = ROLE_INFO[role]
+        count = sum(
+            1 for record in info.get("roles", {}).values()
+            if isinstance(record, dict) and record.get("role") == role
+        )
+        rows.append([InlineKeyboardButton(
+            f"{emoji} {title} · {count}",
+            callback_data=f"ar:{chat_id}:{role}",
+        )])
+    rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
+    return InlineKeyboardMarkup(rows)
 
 
 def management_keyboard(chat_id, include_logs=True):
@@ -1253,19 +1317,49 @@ def management_keyboard(chat_id, include_logs=True):
     return InlineKeyboardMarkup(rows)
 
 
+def role_panel_permission_enabled(chat_id, role, panel_key):
+    backend_keys = ROLE_PANEL_PERMISSION_MAP.get(panel_key, ())
+    saved = chat_data(chat_id)["role_permissions"].get(role, {})
+    return bool(backend_keys) and all(
+        bool(saved.get(permission, False)) for permission in backend_keys
+    )
+
+
 def role_detail_keyboard(chat_id, role):
-    # تنفيذ الصلاحيات انتقل إلى اللغة الطبيعية داخل المجموعة.
-    return None
+    rows = []
+    for key, label, _backend_keys in ROLE_PANEL_PERMISSIONS:
+        enabled = role_panel_permission_enabled(chat_id, role, key)
+        mark = "🟢" if enabled else "⚪"
+        suffix = " 🔒" if role == "owner" else ""
+        rows.append([InlineKeyboardButton(
+            f"{mark} {label}{suffix}",
+            callback_data=f"rp:{chat_id}:{role}:{key}",
+        )])
+    rows.append([
+        InlineKeyboardButton("👥 أعضاء الرتبة", callback_data=f"ru:{chat_id}:{role}"),
+        InlineKeyboardButton("⬅️ الرتب", callback_data=f"rm:{chat_id}"),
+    ])
+    return InlineKeyboardMarkup(rows)
 
 
 def role_detail_text(chat_id, role):
     emoji, title = ROLE_INFO[role]
-    lines = [f"{emoji} {title}", "", "العمليات والصلاحيات:"]
-    for command, description, permission in ROLE_COMMANDS[role]:
-        enabled = chat_data(chat_id)["role_permissions"].get(role, {}).get(permission, False)
-        mark = "مفعّل" if enabled else "معطّل"
-        lines.append(f"{mark} — {description}")
-    lines += ["", "التنفيذ والتعديل يتم داخل المجموعة باللغة الطبيعية، وبحسب صلاحيات صاحب الطلب."]
+    enabled_count = sum(
+        1 for key, _label, _backend_keys in ROLE_PANEL_PERMISSIONS
+        if role_panel_permission_enabled(chat_id, role, key)
+    )
+    lines = [
+        f"{emoji} {title}",
+        "",
+        f"الصلاحيات المفعّلة: {enabled_count}/{len(ROLE_PANEL_PERMISSIONS)}",
+        "اضغط على الصلاحية لتفعيلها أو تعطيلها:",
+        "",
+    ]
+    for key, label, _backend_keys in ROLE_PANEL_PERMISSIONS:
+        mark = "🟢" if role_panel_permission_enabled(chat_id, role, key) else "⚪"
+        lines.append(f"{mark} {label}")
+    if role == "owner":
+        lines.extend(["", "🔒 صلاحيات المالك كاملة وثابتة."])
     return "\n".join(lines)
 
 
@@ -1534,7 +1628,7 @@ async def handle_natural_role_management(message, chat_id, actor, context):
         return True
 
     permission_aliases = {
-        "حظر": "ban", "الحظر": "ban", "طرد": "ban", "الحظر والطرد": "ban",
+        "حظر": "ban", "الحظر": "ban", "طرد": "kick", "الحظر والطرد": "ban",
         "كتم": "mute", "الكتم": "mute", "فك الكتم": "unmute",
         "انذارات": "warnings", "الانذارات": "warnings",
         "حذف": "delete", "الحذف": "delete", "حذف الرسائل": "delete", "مسح الرسائل": "delete", "تنظيف": "delete",
@@ -2168,7 +2262,10 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await query.answer("ما عندك صلاحية إدارة رتب هذه المجموعة.", show_alert=True)
                 return
             await query.answer()
-            await query.edit_message_text(role_menu_text(chat_id))
+            await query.edit_message_text(
+                role_menu_text(chat_id),
+                reply_markup=role_menu_keyboard(chat_id),
+            )
         return
 
     if action.startswith("rm:"):
@@ -2181,7 +2278,10 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("ما عندك صلاحية إدارة رتب هذه المجموعة.", show_alert=True)
             return
         await query.answer()
-        await query.edit_message_text(role_menu_text(chat_id))
+        await query.edit_message_text(
+            role_menu_text(chat_id),
+            reply_markup=role_menu_keyboard(chat_id),
+        )
         return
 
     if action.startswith("sec:"):
@@ -2273,7 +2373,10 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("ما عندك صلاحية عرض هذه الرتبة.", show_alert=True)
             return
         await query.answer()
-        await query.edit_message_text(role_detail_text(chat_id, role))
+        await query.edit_message_text(
+            role_detail_text(chat_id, role),
+            reply_markup=role_detail_keyboard(chat_id, role),
+        )
         return
 
     if action.startswith("rp:"):
@@ -2294,11 +2397,21 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         info = chat_data(chat_id)
         saved = info["role_permissions"].setdefault(role, dict(ROLE_DEFAULTS.get(role, {})))
-        saved[permission] = not bool(saved.get(permission, False))
+        if permission in ROLE_PANEL_PERMISSION_MAP:
+            backend_keys = ROLE_PANEL_PERMISSION_MAP[permission]
+            enabled = not all(bool(saved.get(key, False)) for key in backend_keys)
+            for backend_key in backend_keys:
+                saved[backend_key] = enabled
+        else:
+            # توافق خلفي مع أي أزرار صلاحيات قديمة محفوظة.
+            saved[permission] = not bool(saved.get(permission, False))
         save_data()
         log_action(chat_id, user, f"تعديل صلاحية رتبة {ROLE_INFO[role][1]}: {permission}")
         await query.answer("تم تحديث صلاحية الرتبة.")
-        await query.edit_message_text(role_detail_text(chat_id, role), reply_markup=role_detail_keyboard(chat_id, role))
+        await query.edit_message_text(
+            role_detail_text(chat_id, role),
+            reply_markup=role_detail_keyboard(chat_id, role),
+        )
         return
 
     if action.startswith("ru:"):
@@ -3233,8 +3346,8 @@ async def admin_action(update, context, action):
     target = await reply_target(message)
     permission_for_action = {
         "mute": "mute", "unmute": "unmute",
-        "restrict": "mute", "unrestrict": "mute",
-        "ban": "ban", "unban": "ban", "kick": "ban",
+        "restrict": "mute", "unrestrict": "unmute",
+        "ban": "ban", "unban": "ban", "kick": "kick",
         "warn": "warnings", "clearwarn": "warnings",
         "delete": "delete", "pin": "pin", "unpin": "pin",
         "info": "stats", "promote": "admins", "demote": "admins",
@@ -4656,7 +4769,7 @@ async def handle_group_text_commands(update, context):
         parts = key.split()
         permission_name = " ".join(parts[2:]).strip()
         permission_aliases = {
-            "حظر": "ban", "الحظر": "ban", "طرد": "ban",
+            "حظر": "ban", "الحظر": "ban", "طرد": "kick",
             "كتم": "mute", "فك الكتم": "unmute",
             "إنذارات": "warnings", "الإنذارات": "warnings",
             "حذف": "delete", "تنظيف": "delete",
