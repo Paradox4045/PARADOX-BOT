@@ -6327,11 +6327,11 @@ def nexus_achievement_summary(chat_id, user_id):
     messages = max(0, int(profile.get("message_count", record.get("messages", activity.get("count", 0))) or 0))
     badges = nexus_achievement_badges(chat_id, user_id)
     return (
-        "🏅 إنجازاتك في هذه المجموعة\\n\\n"
-        f"💬 الرسائل المسجلة: {messages}\\n"
-        f"⭐ نقاط السمعة: {max(0, int(record.get('points', 0) or 0))}\\n"
-        f"🎖️ الأوسمة ({len(badges)}):\\n"
-        + ("\\n".join("• " + badge for badge in badges) if badges else "• بعدك ما حصلت على وسام؛ استمر بالمشاركة الطبيعية.")
+        "🏅 إنجازاتك في هذه المجموعة\n\n"
+        f"💬 الرسائل المسجلة: {messages}\n"
+        f"⭐ نقاط السمعة: {max(0, int(record.get('points', 0) or 0))}\n"
+        f"🎖️ الأوسمة ({len(badges)}):\n"
+        + ("\n".join("• " + badge for badge in badges) if badges else "• بعدك ما حصلت على وسام؛ استمر بالمشاركة الطبيعية.")
     )
 
 
@@ -6349,7 +6349,7 @@ def nexus_group_achievement_board(chat_id, limit=10):
     rows.sort(key=lambda item: (item[0], item[1]), reverse=True)
     if not rows:
         return "🏅 ماكو إنجازات مسجلة بعد في هذه المجموعة."
-    return "🏅 لوحة إنجازات المجموعة\\n\\n" + "\\n".join(
+    return "🏅 لوحة إنجازات المجموعة\n\n" + "\n".join(
         f"{index}. {name} — {count} وسام، {messages} رسالة"
         for index, (count, messages, name) in enumerate(rows[:limit], 1)
     )
@@ -6398,8 +6398,8 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
         else:
             rows = ["📨 الاستئنافات المعلّقة:"]
             for item in pending[-10:]:
-                rows.append(f"\\n#{item.get('id')} — {item.get('name', 'عضو')} (ID: {item.get('user_id')})\\n{item.get('details', '')[:350]}\\nقبول استئناف {item.get('id')} أو رفض استئناف {item.get('id')}")
-            await message.reply_text("\\n".join(rows))
+                rows.append(f"\n#{item.get('id')} — {item.get('name', 'عضو')} (ID: {item.get('user_id')})\n{item.get('details', '')[:350]}\nقبول استئناف {item.get('id')} أو رفض استئناف {item.get('id')}")
+            await message.reply_text("\n".join(rows))
         return True
     if normalized.startswith("قبول استئناف ") or normalized.startswith("رفض استئناف "):
         if not await is_admin(chat_id, user.id, context):
@@ -6446,7 +6446,7 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
         if not await is_group_owner(chat_id, user.id, context):
             await message.reply_text("⛔ جدولة التذكيرات الجماعية خاصة بمالك المجموعة.")
             return True
-        match = re.match(r"^/?تذكير\\s+(\\S+)\\s+(.+)$", raw, re.I)
+        match = re.match(r"^/?تذكير\s+(\S+)\s+(.+)$", raw, re.I)
         seconds = parse_duration_seconds(match.group(1)) if match else None
         body = match.group(2).strip() if match else ""
         if seconds is None or not body:
@@ -6471,9 +6471,9 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
             rows = ["⏰ التذكيرات المجدولة:"]
             for item in reminders[:20]:
                 when = time.strftime("%Y-%m-%d %H:%M", time.localtime(int(item.get("due", 0))))
-                rows.append(f"\\n#{item.get('id')} — {when}\\n{item.get('text', '')[:180]}")
-            rows.append("\\nلإلغاء تذكير استخدم: إلغاء رسالة مجدولة رقم التذكير")
-            await message.reply_text("\\n".join(rows))
+                rows.append(f"\n#{item.get('id')} — {when}\n{item.get('text', '')[:180]}")
+            rows.append("\nلإلغاء تذكير استخدم: إلغاء رسالة مجدولة رقم التذكير")
+            await message.reply_text("\n".join(rows))
         return True
 
     if normalized in ("السمعه", "نظام السمعه", "مركز السمعه", "ترتيب السمعه"):
