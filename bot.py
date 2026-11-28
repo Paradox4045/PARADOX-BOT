@@ -1468,9 +1468,10 @@ async def handle_natural_role_management(message, chat_id, actor, context):
     assign_match = re.fullmatch(r"(?:ارفع|عين|رق|خلي)\s+(?:رتبة\s+)?(.+)", normalized)
     explicit_remove_match = re.fullmatch(r"(?:عزل|اعزل|اسحب رتبة|شيل رتبة)\s+(.+)", normalized)
     generic_remove = normalized in {
-        "نزله من الاشراف", "نزله من الادارة", "نزله", "اعزله",
-        "اعزله من منصبه", "عزله من منصبه", "رجعه عضو", "رجعه لعضو",
-        "شيل رتبته", "اسحب رتبته", "اعزله من الاشراف",
+        "نزله من الاشراف", "نزل من الاشراف", "عزل من الاشراف",
+        "نزله من الادارة", "عزل من الادارة", "نزله", "نزل", "اعزله",
+        "اعزله من منصبه", "عزله من منصبه", "عزل من منصبه",
+        "رجعه عضو", "رجعه لعضو", "شيل رتبته", "اسحب رتبته", "اعزله من الاشراف",
     }
 
     if assign_match and assign_match.group(1).strip() in role_aliases:
@@ -1499,6 +1500,37 @@ async def handle_natural_role_management(message, chat_id, actor, context):
             await message.reply_text("ℹ️ هذا العضو ما عنده رتبة إدارية مسجلة في نيكسوس.")
             return True
         await handle_role_assignment_command(message, chat_id, actor, context, remove_commands[current])
+        return True
+
+    role_query = re.fullmatch(
+        r"(?:صلاحيات|اعرض صلاحيات|شنو صلاحيات|تفاصيل رتبة)\\s+(.+)", normalized
+    )
+    if role_query and role_query.group(1).strip() in role_aliases:
+        role = role_aliases[role_query.group(1).strip()]
+        if not await can_manage_panel(chat_id, actor.id, context):
+            await message.reply_text("⛔ ما عندك صلاحية عرض تفاصيل الرتب.")
+            return True
+        await message.reply_text(role_detail_text(chat_id, role))
+        return True
+
+    role_members_query = re.fullmatch(
+        r"(?:منو اعضاء|اعرض اعضاء|اعضاء|قائمة اعضاء)\\s+(?:رتبة\\s+)?(.+)", normalized
+    )
+    if role_members_query and role_members_query.group(1).strip() in role_aliases:
+        role = role_aliases[role_members_query.group(1).strip()]
+        if not await can_manage_panel(chat_id, actor.id, context):
+            await message.reply_text("⛔ ما عندك صلاحية عرض أعضاء الرتب.")
+            return True
+        members = [
+            (uid, record) for uid, record in chat_data(chat_id).get("roles", {}).items()
+            if isinstance(record, dict) and record.get("role") == role
+        ]
+        lines = [f"👥 أعضاء رتبة {ROLE_INFO[role][1]}:"]
+        if members:
+            lines.extend(f"• {record.get('name') or 'عضو'} — {uid}" for uid, record in members[:50])
+        else:
+            lines.append("ماكو أعضاء معينين بهذه الرتبة حالياً.")
+        await message.reply_text("\\n".join(lines))
         return True
 
     permission_aliases = {
