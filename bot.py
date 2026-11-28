@@ -135,10 +135,10 @@ ROLE_COMMANDS = {
         ("رفع_مالك", "تعيين مالك جديد", "assign_owner"),
         ("عزل_مالك", "سحب رتبة المالك", "assign_owner"),
         ("رفع_نائب", "تعيين نائب المالك", "assign_roles"),
-        ("تعيين_إداري", "تعيين إداري", "assign_roles"),
-        ("تعيين_مشرف", "تعيين مشرف", "assign_roles"),
-        ("تعيين_مساعد", "تعيين مساعد", "assign_roles"),
-        ("تعيين_مراقب", "تعيين مراقب", "assign_roles"),
+        ("رفع_إداري", "رفع إداري", "assign_roles"),
+        ("رفع_مشرف", "رفع مشرف", "assign_roles"),
+        ("رفع_مساعد", "رفع مساعد", "assign_roles"),
+        ("رفع_مراقب", "رفع مراقب", "assign_roles"),
         ("الصلاحيات", "عرض صلاحيات الرتب", "manage_permissions"),
         ("منح_صلاحية", "منح صلاحية محددة", "manage_permissions"),
         ("سحب_صلاحية", "سحب صلاحية محددة", "manage_permissions"),
@@ -1284,8 +1284,8 @@ def role_menu_text(chat_id):
         lines.append(f"{emoji} {title} — {count} عضو")
     lines.extend([
         "",
-        "لرفع عضو: رد على رسالته واكتب:",
-        "رفع مالك، رفع نائب، رفع إداري، رفع مشرف، رفع مساعد، أو رفع مراقب.",
+        "لرفع عضو: رد على رسالته واكتب «رفع» متبوعة باسم الرتبة المطلوبة.",
+        "لتنزيل عضو: رد على رسالته واكتب «تنزيل» متبوعة باسم الرتبة المطلوبة.",
     ])
     return "\n".join(lines)
 
@@ -1557,15 +1557,15 @@ async def handle_natural_role_management(message, chat_id, actor, context):
         "مراقب": "observer", "المراقب": "observer",
     }
     role_commands = {
-        "owner": "رفع مالك", "deputy": "رفع نائب", "admin": "تعيين اداري",
-        "supervisor": "رفع مشرف", "assistant": "تعيين مساعد", "observer": "تعيين مراقب",
+        "owner": "رفع مالك", "deputy": "رفع نائب", "admin": "رفع إداري",
+        "supervisor": "رفع مشرف", "assistant": "رفع مساعد", "observer": "رفع مراقب",
     }
     remove_commands = {
-        "owner": "تنزيل مالك", "deputy": "تنزيل نائب", "admin": "تنزيل اداري",
+        "owner": "تنزيل مالك", "deputy": "تنزيل نائب", "admin": "تنزيل إداري",
         "supervisor": "تنزيل مشرف", "assistant": "تنزيل مساعد", "observer": "تنزيل مراقب",
     }
 
-    assign_match = re.fullmatch(r"(?:ارفع|عين|رق|خلي)\s+(?:رتبة\s+)?(.+)", normalized)
+    assign_match = re.fullmatch(r"(?:رفع|ارفع|عين|رق|خلي)\s+(?:رتبة\s+)?(.+)", normalized)
     explicit_remove_match = re.fullmatch(r"(?:عزل|اعزل|اسحب رتبة|شيل رتبة|تنزيل|نزل)\s+(.+)", normalized)
     generic_remove = normalized in {
         "نزله من الاشراف", "نزل من الاشراف", "عزل من الاشراف",
