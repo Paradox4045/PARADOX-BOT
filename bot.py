@@ -470,7 +470,8 @@ def create_group_backup(chat_id, automatic=False):
         "automatic": bool(automatic),
         "group": data["chats"][raw_chat_id],
     }
-    target = folder / f"{timestamp}.json"
+    # Nanosecond suffix prevents two backups in the same second from overwriting.
+    target = folder / f"{timestamp}-{time.time_ns()}.json"
     temp = target.with_suffix(".tmp")
     with temp.open("w", encoding="utf-8") as output:
         json.dump(payload, output, ensure_ascii=False, indent=2)
