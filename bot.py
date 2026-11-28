@@ -5773,34 +5773,35 @@ async def nexus_undo_last_action(message, chat_id, user, context):
     target_id = int(candidate["target_id"])
     action = str(candidate.get("action", ""))
     try:
-            if "كتم" in action:
-                await unmute_member(chat_id, target_id, context)
-                info.setdefault("muted", {}).pop(str(target_id), None)
-                result = "فك كتم"
-            elif "حظر" in action:
-                await context.bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
-                info.setdefault("banned", {}).pop(str(target_id), None)
-                result = "فك حظر"
-            elif "إنذار" in action or "انذار" in action:
-                warnings = info.setdefault("warnings", {})
-                key = str(target_id)
-                warnings[key] = max(0, int(warnings.get(key, 0)) - 1)
-                if warnings[key] == 0:
-                    warnings.pop(key, None)
-                result = "إزالة إنذار"
-            else:
-                await message.reply_text("هذا الإجراء غير مدعوم للتراجع الآمن.")
-                return
-        except TelegramError:
-            await message.reply_text("❌ تيليگرام رفض التراجع. تحقق من صلاحيات البوت وحالة العضو.")
+        if "كتم" in action:
+            await unmute_member(chat_id, target_id, context)
+            info.setdefault("muted", {}).pop(str(target_id), None)
+            result = "فك كتم"
+        elif "حظر" in action:
+            await context.bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
+            info.setdefault("banned", {}).pop(str(target_id), None)
+            result = "فك حظر"
+        elif "إنذار" in action or "انذار" in action:
+            warnings = info.setdefault("warnings", {})
+            key = str(target_id)
+            warnings[key] = max(0, int(warnings.get(key, 0)) - 1)
+            if warnings[key] == 0:
+                warnings.pop(key, None)
+            result = "إزالة إنذار"
+        else:
+            await message.reply_text("هذا الإجراء غير مدعوم للتراجع الآمن.")
             return
-        info.setdefault("nexus_undo_stack", []).append({
-            "time": int(time.time()), "action": result, "target_id": target_id,
-            "source_action": action, "actor_id": int(user.id),
-        })
-        log_action(chat_id, user, f"تراجع عن إجراء: {result}")
-        save_data()
-        await message.reply_text(f"↩️ تم تنفيذ التراجع: {result} للعضو ID {target_id}.")
+    except TelegramError:
+        await message.reply_text("❌ تيليگرام رفض التراجع. تحقق من صلاحيات البوت وحالة العضو.")
+        return
+    info.setdefault("nexus_undo_stack", []).append({
+        "time": int(time.time()), "action": result, "target_id": target_id,
+        "source_action": action, "actor_id": int(user.id),
+    })
+    log_action(chat_id, user, f"تراجع عن إجراء: {result}")
+    save_data()
+    await message.reply_text(f"↩️ تم تنفيذ التراجع: {result} للعضو ID {target_id}.")
+
 
 async def handle_nexus_feature_commands(message, chat_id, user, text, context):
     raw = (text or "").strip()
