@@ -1524,8 +1524,18 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await send_subscription_gate(message)
             return
         await message.reply_text(
-            "🔥 أهلاً بك في PARADOX 404\n\nأنا نيكسوس 🤖\nاختار القسم:",
-            reply_markup=main_menu(user.id),
+            "⚡ أهلاً بك في PARADOX 404\n\n"
+            "أنا NEXUS | نيكسوس 🧠\n"
+            "ذكاء اصطناعي صُمّم ليكون أكثر من مجرد بوت إدارة… "
+            "أنا العقل الذي يراقب، يفهم، يتفاعل، وينظّم عالم مجموعتك.\n\n"
+            "🚀 أستطيع مساعدتك في إدارة مجموعتك، حماية أعضائها، "
+            "التفاعل معهم، والإجابة عن استفساراتهم بذكاء.\n\n"
+            "لكن قبل أن نبدأ رحلتنا، هناك خطوة واحدة…\n\n"
+            "فعّل نيكسوس لتبدأ التجربة! 👁️\n\n"
+            "👇 اضغط الزر أدناه لتفعيل نيكسوس.",
+            reply_markup=InlineKeyboardMarkup([[
+                InlineKeyboardButton("⚡ تفعيل نيكسوس", callback_data="activate_nexus")
+            ]]),
         )
     else:
         await message.reply_text(
@@ -1586,12 +1596,30 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
+    if action == "activate_nexus":
+        await query.answer("تم تفعيل نيكسوس! ⚡")
+        await query.edit_message_text(
+            "🔥 PARADOX 404 — NEXUS\n\nاختار القسم:",
+            reply_markup=main_menu(user.id),
+        )
+        return
+
     if action == "check_subscription":
         if is_bot_owner(user.id) or await force_subscription_ok(user.id, context):
             await query.answer("تم التحقق بنجاح ✅")
             await query.edit_message_text(
-                "✅ تم التحقق. أهلاً بك في PARADOX 404!",
-                reply_markup=main_menu(user.id),
+                "⚡ أهلاً بك في PARADOX 404\n\n"
+                "أنا NEXUS | نيكسوس 🧠\n"
+                "ذكاء اصطناعي صُمّم ليكون أكثر من مجرد بوت إدارة… "
+                "أنا العقل الذي يراقب، يفهم، يتفاعل، وينظّم عالم مجموعتك.\n\n"
+                "🚀 أستطيع مساعدتك في إدارة مجموعتك، حماية أعضائها، "
+                "التفاعل معهم، والإجابة عن استفساراتهم بذكاء.\n\n"
+                "لكن قبل أن نبدأ رحلتنا، هناك خطوة واحدة…\n\n"
+                "فعّل نيكسوس لتبدأ التجربة! 👁️\n\n"
+                "👇 اضغط الزر أدناه لتفعيل نيكسوس.",
+                reply_markup=InlineKeyboardMarkup([[
+                    InlineKeyboardButton("⚡ تفعيل نيكسوس", callback_data="activate_nexus")
+                ]]),
             )
         else:
             await query.answer(
