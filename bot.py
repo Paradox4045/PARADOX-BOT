@@ -1485,7 +1485,7 @@ async def show_role_assignment(message, chat_id, actor, target, role, context):
 async def handle_role_assignment_command(message, chat_id, actor, context, command):
     target = await reply_target(message)
     if not target:
-        await message.reply_text("رد على رسالة الشخص ثم اكتب أمر تعيين أو عزل الرتبة.")
+        await message.reply_text("رد على رسالة الشخص ثم اكتب «رفع» أو «تنزيل» متبوعة باسم الرتبة.")
         return True
     normalized = normalize_message(command).replace("_", " ")
     mapping = {
@@ -1577,7 +1577,7 @@ async def handle_natural_role_management(message, chat_id, actor, context):
     if assign_match and assign_match.group(1).strip() in role_aliases:
         role = role_aliases[assign_match.group(1).strip()]
         if not await reply_target(message):
-            await message.reply_text("رد على رسالة العضو واكتب «ارفع مشرف» أو اسم الرتبة المطلوبة.")
+            await message.reply_text("رد على رسالة العضو واكتب «رفع» متبوعة باسم الرتبة المطلوبة.")
             return True
         await handle_role_assignment_command(message, chat_id, actor, context, role_commands[role])
         return True
@@ -1585,7 +1585,7 @@ async def handle_natural_role_management(message, chat_id, actor, context):
     if explicit_remove_match and explicit_remove_match.group(1).strip() in role_aliases:
         role = role_aliases[explicit_remove_match.group(1).strip()]
         if not await reply_target(message):
-            await message.reply_text("رد على رسالة العضو واكتب «عزل مشرف» أو الرتبة التي تريد سحبها.")
+            await message.reply_text("رد على رسالة العضو واكتب «تنزيل» متبوعة باسم الرتبة المطلوبة.")
             return True
         await handle_role_assignment_command(message, chat_id, actor, context, remove_commands[role])
         return True
@@ -2465,10 +2465,10 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         command_by_role = {
             "owner": "رفع مالك",
             "deputy": "رفع نائب",
-            "admin": "تعيين إداري",
+            "admin": "رفع إداري",
             "supervisor": "رفع مشرف",
-            "assistant": "تعيين مساعد",
-            "observer": "تعيين مراقب",
+            "assistant": "رفع مساعد",
+            "observer": "رفع مراقب",
         }
         await query.answer()
         await context.bot.send_message(
