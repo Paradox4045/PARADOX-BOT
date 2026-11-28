@@ -4686,6 +4686,11 @@ async def issue_warning(message, chat_id, user, context, reason):
     )
     warning_limit = int(info.get("warning_limit", WARN_LIMIT))
     info["warnings"][uid] = current
+    nexus_feature_event(chat_id, "warning", user, reason)
+    archive = nexus_feature_defaults(info).setdefault("nexus_evidence_archive", [])
+    archive.append({"time": int(time.time()), "kind": "warning", "user_id": user.id, "name": user.full_name, "details": str(reason)[:250]})
+    info["nexus_evidence_archive"] = archive[-300:]
+    log_action(chat_id, None, f"إنذار: {reason}", user)
     save_data()
 
     if current >= warning_limit:
@@ -5615,7 +5620,7 @@ def nexus_reputation_board(chat_id, limit=10):
     if not records:
         return "⭐ ماكو نقاط سمعة مسجلة بعد. تتجمع نقطة لكل 10 رسائل."
     return "⭐ ترتيب السمعة والتقييم\n\n" + "\n".join(
-        f"{index}. {item.get('name', 'عضو')} — {int(item.get('points', 0))} نقطة"
+        f"{index}. {item.get('name', 'عضو')} — {int(item.get('points', 0))} نقطة ({'ذهبي' if int(item.get('points', 0)) >= 100 else 'فضي' if int(item.get('points', 0)) >= 30 else 'برونزي' if int(item.get('points', 0)) >= 10 else 'مبتدئ'})"
         for index, (_, item) in enumerate(records, 1)
     )
 
@@ -6233,7 +6238,6 @@ async def moderate(update, context):
             winners = challenge.setdefault("participants", {})
             if not winners:
                 winners[str(user.id)] = {"name": user.full_name, "time": int(time.time())}
-                nexus_award_reputation(chat.id, user, amount=5, reason="الفوز بتحدي اليوم")
                 record = chat_data(chat.id)["nexus_reputation"].setdefault(str(user.id), {"name": user.full_name, "points": 0, "messages": 0})
                 record["points"] = int(record.get("points", 0)) + 5
                 save_data()
