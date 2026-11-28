@@ -1420,7 +1420,10 @@ def protection_text(chat_id):
 
 
 def role_users_keyboard(chat_id, role):
-    return None
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("⬅️ الرجوع لصلاحيات الرتبة", callback_data=f"ar:{chat_id}:{role}")],
+        [InlineKeyboardButton("⬅️ قائمة الرتب", callback_data=f"rm:{chat_id}")],
+    ])
 
 
 def user_permission_keyboard(chat_id, user_id):
@@ -2386,11 +2389,19 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except ValueError:
             await query.answer("بيانات غير صحيحة.", show_alert=True)
             return
-        if not await is_group_owner(chat_id, user.id, context):
-            await query.answer("تعديل صلاحيات الرتب خاص بالمالك.", show_alert=True)
-            return
         if role not in ROLE_ORDER:
             await query.answer("رتبة غير صحيحة.", show_alert=True)
+            return
+        actor_is_owner = await is_group_owner(chat_id, user.id, context)
+        actor_role = assigned_role(chat_id, user.id)
+        can_edit_lower_role = (
+            not actor_is_owner
+            and actor_role in ROLE_ORDER
+            and ROLE_ORDER.index(actor_role) < ROLE_ORDER.index(role)
+            and await has_permission(chat_id, user.id, "manage_permissions", context)
+        )
+        if not actor_is_owner and not can_edit_lower_role:
+            await query.answer("تعديل هذه الصلاحيات يتطلب رتبة أعلى وتفويض إدارة الصلاحيات.", show_alert=True)
             return
         if role == "owner":
             await query.answer("صلاحيات المالك كاملة وثابتة ولا يمكن تعطيلها.", show_alert=True)
