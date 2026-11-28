@@ -1260,12 +1260,12 @@ def role_detail_keyboard(chat_id, role):
 
 def role_detail_text(chat_id, role):
     emoji, title = ROLE_INFO[role]
-    lines = [f"{emoji} {title}", "", "الصلاحيات والأوامر:"]
+    lines = [f"{emoji} {title}", "", "العمليات والصلاحيات:"]
     for command, description, permission in ROLE_COMMANDS[role]:
         enabled = chat_data(chat_id)["role_permissions"].get(role, {}).get(permission, False)
         mark = "مفعّل" if enabled else "معطّل"
-        lines.append(f"/{command} — {description} [{mark}]")
-    lines += ["", "تعديل الصلاحيات يتم داخل المجموعة باللغة الطبيعية، وبصلاحية مالك المجموعة."]
+        lines.append(f"{mark} — {description}")
+    lines += ["", "التنفيذ والتعديل يتم داخل المجموعة باللغة الطبيعية، وبحسب صلاحيات صاحب الطلب."]
     return "\n".join(lines)
 
 
