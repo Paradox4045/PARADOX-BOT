@@ -537,6 +537,7 @@ def chat_data(chat_id):
     info.setdefault("welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت PARADOX 404!")
     info.setdefault("protection_report_enabled", False)
     info.setdefault("next_protection_report_at", 0)
+    nexus_feature_defaults(info)
     return info
 
 
@@ -5514,6 +5515,399 @@ async def unmute_all(update, context):
     )
 
 
+
+
+# =========================================================
+# NEXUS 16 FEATURE ENGINES — first operational release
+# =========================================================
+
+def nexus_feature_defaults(info):
+    """Initialize independent, backwards-compatible feature data per chat."""
+    info.setdefault("nexus_reputation", {})
+    info.setdefault("nexus_challenges", {"daily": {}, "weekly": {}})
+    info.setdefault("nexus_evidence_archive", [])
+    info.setdefault("nexus_undo_stack", [])
+    info.setdefault("nexus_security_signals", {})
+    info.setdefault("nexus_feature_events", [])
+    info.setdefault("nexus_adaptive_state", {"level": "normal", "updated_at": 0})
+    info.setdefault("nexus_daily_report_enabled", False)
+    info.setdefault("nexus_next_daily_report_at", 0)
+    info.setdefault("nexus_prediction_snapshot", {})
+    info.setdefault("nexus_member_profiles", {})
+    return info
+
+
+def nexus_feature_event(chat_id, kind, user=None, details=""):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    info["nexus_feature_events"].append({
+        "time": int(time.time()), "kind": str(kind)[:60],
+        "user_id": int(user.id) if user else 0,
+        "name": str(user.full_name)[:80] if user else "النظام",
+        "details": str(details)[:350],
+    })
+    info["nexus_feature_events"] = info["nexus_feature_events"][-500:]
+    save_data()
+
+
+def nexus_reputation_score(chat_id, user_id):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    record = info["nexus_reputation"].get(str(user_id), {})
+    return max(0, int(record.get("points", 0)))
+
+
+def nexus_award_reputation(chat_id, user, amount=1, reason="مساهمة"):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    record = info["nexus_reputation"].setdefault(
+        str(user.id), {"name": user.full_name, "points": 0, "messages": 0, "last_award": 0}
+    )
+    record["name"] = user.full_name
+    record["messages"] = int(record.get("messages", 0)) + 1
+    # A point for each tenth message; no point farming by rapid single messages.
+    if record["messages"] % 10 == 0:
+        record["points"] = int(record.get("points", 0)) + max(1, int(amount))
+        record["last_award"] = int(time.time())
+        nexus_feature_event(chat_id, "reputation_award", user, reason)
+    save_data()
+
+
+def nexus_reputation_board(chat_id, limit=10):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    records = sorted(
+        info["nexus_reputation"].items(),
+        key=lambda item: int(item[1].get("points", 0)),
+        reverse=True,
+    )[:limit]
+    if not records:
+        return "⭐ ماكو نقاط سمعة مسجلة بعد. تتجمع نقطة لكل 10 رسائل."
+    return "⭐ ترتيب السمعة والتقييم\n\n" + "\n".join(
+        f"{index}. {item.get('name', 'عضو')} — {int(item.get('points', 0))} نقطة"
+        for index, (_, item) in enumerate(records, 1)
+    )
+
+
+def nexus_group_dashboard(chat_id):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    activity = info.get("activity", {})
+    total_messages = sum(max(0, int(v.get("count", 0))) for v in activity.values() if isinstance(v, dict))
+    warnings = sum(max(0, int(v)) for v in info.get("warnings", {}).values())
+    recent = [e for e in info["nexus_feature_events"] if time.time() - int(e.get("time", 0)) < 86400]
+    joins = sum(1 for e in recent if e.get("kind") == "member_join")
+    risks = sum(1 for e in recent if e.get("kind") == "security_signal")
+    return (
+        "📡 لوحة مراقبة المجموعة\n\n"
+        f"💬 الرسائل المسجلة: {total_messages}\n"
+        f"👥 أعضاء لهم نشاط: {len(activity)}\n"
+        f"⚠️ مجموع الإنذارات: {warnings}\n"
+        f"➕ انضمامات مسجلة آخر 24 ساعة: {joins}\n"
+        f"🔎 إشارات أمنية تحتاج مراجعة: {risks}\n"
+        f"📋 أحداث المركز آخر 24 ساعة: {len(recent)}\n"
+        f"🛡️ مستوى الدفاع التكيفي: {info['nexus_adaptive_state'].get('level', 'normal')}"
+    )
+
+
+def nexus_daily_report(chat_id):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    now = time.time()
+    day_events = [e for e in info["nexus_feature_events"] if 0 <= now - int(e.get("time", 0)) <= 86400]
+    logs = [e for e in info.get("logs", []) if 0 <= now - int(e.get("time", 0)) <= 86400]
+    warnings = sum(max(0, int(v)) for v in info.get("warnings", {}).values())
+    kinds = {}
+    for event in day_events:
+        kinds[event.get("kind", "other")] = kinds.get(event.get("kind", "other"), 0) + 1
+    highlights = "\n".join(f"• {k}: {v}" for k, v in sorted(kinds.items(), key=lambda x: -x[1])[:6])
+    return (
+        "🧾 التقرير اليومي الذكي — آخر 24 ساعة\n\n"
+        f"💬 إجمالي الرسائل المعروفة: {sum(max(0, int(v.get('count', 0))) for v in info.get('activity', {}).values() if isinstance(v, dict))}\n"
+        f"⚠️ الإنذارات الحالية: {warnings}\n"
+        f"🛡️ العمليات الإدارية المسجلة: {len(logs)}\n"
+        f"🧠 أحداث NEXUS المسجلة: {len(day_events)}\n"
+        f"📌 أبرز الأحداث:\n{highlights or '• لا توجد أحداث إضافية مسجلة.'}\n\n"
+        "ملاحظة: التقرير مبني على البيانات التي جمعها البوت، ولا يخمّن أحداثاً غير مسجلة."
+    )
+
+
+def nexus_security_review(chat_id):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    signals = sorted(
+        info["nexus_security_signals"].items(),
+        key=lambda item: int(item[1].get("risk", 0)), reverse=True
+    )
+    if not signals:
+        return "🕵️ ماكو إشارات حسابات تحتاج مراجعة حالياً."
+    rows = ["🕵️ فحص الحسابات — مؤشرات للمراجعة فقط:"]
+    for uid, item in signals[:15]:
+        rows.append(
+            f"• {item.get('name', 'عضو')} (ID: {uid}) — مؤشر {int(item.get('risk', 0))}/100\n"
+            f"  الأسباب: {', '.join(item.get('reasons', [])) or 'غير محدد'}"
+        )
+    rows.append("\n⚠️ المؤشر لا يثبت أن الحساب وهمي ولا يسبب حظراً تلقائياً.")
+    return "\n".join(rows)
+
+
+def nexus_investigate(chat_id, query):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    needle = normalize_game_text(query)
+    if not needle:
+        return "اكتب: المحقق كلمة أو اسم أو معرّف."
+    found = []
+    for item in reversed(info.get("nexus_feature_events", [])[-500:]):
+        hay = normalize_game_text(" ".join(str(item.get(k, "")) for k in ("kind", "name", "details", "user_id")))
+        if needle in hay:
+            stamp = time.strftime("%m-%d %H:%M", time.localtime(int(item.get("time", 0))))
+            found.append(f"• {stamp} | {item.get('name')}: {item.get('kind')} — {item.get('details', '')}")
+    for item in reversed(info.get("logs", [])[-300:]):
+        hay = normalize_game_text(" ".join(str(item.get(k, "")) for k in ("actor", "action", "target", "target_id")))
+        if needle in hay:
+            stamp = time.strftime("%m-%d %H:%M", time.localtime(int(item.get("time", 0))))
+            found.append(f"• {stamp} | {item.get('actor')}: {item.get('action')} ← {item.get('target', '')}")
+    for item in reversed(info.get("reports", [])[-100:]):
+        hay = normalize_game_text(" ".join(str(item.get(k, "")) for k in ("name", "details", "user_id")))
+        if needle in hay:
+            stamp = time.strftime("%m-%d %H:%M", time.localtime(int(item.get("time", 0))))
+            found.append(f"• بلاغ {stamp} | {item.get('name')}: {str(item.get('details', ''))[:180]}")
+    if not found:
+        return f"🕵️ ما لكيت سجلات مطابقة لـ «{query}» ضمن الأرشيف المتاح."
+    return "🕵️ نتائج المحقق الذكي\n\n" + "\n".join(found[:20])
+
+
+def nexus_prediction(chat_id):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    recent = [e for e in info["nexus_feature_events"] if 0 <= time.time() - int(e.get("time", 0)) <= 86400]
+    raids = sum(1 for e in recent if e.get("kind") == "raid_alert")
+    risk = sum(1 for e in recent if e.get("kind") == "security_signal")
+    warns = sum(1 for e in info.get("logs", []) if "إنذار" in str(e.get("action", "")) and 0 <= time.time() - int(e.get("time", 0)) <= 86400)
+    score = min(100, raids * 35 + risk * 10 + warns * 5)
+    level = "مرتفع" if score >= 60 else "متوسط" if score >= 25 else "طبيعي"
+    info["nexus_prediction_snapshot"] = {"score": score, "level": level, "at": int(time.time())}
+    info["nexus_adaptive_state"] = {
+        "level": "مشدّد" if score >= 60 else "مراقبة" if score >= 25 else "طبيعي",
+        "updated_at": int(time.time()),
+    }
+    save_data()
+    return (
+        "🔮 التنبؤ بالمشاكل والدفاع التكيفي\n\n"
+        f"مؤشر الضغط الأمني: {score}/100\n"
+        f"التقييم: {level}\n"
+        f"إنذارات آخر 24 ساعة: {warns}\n"
+        f"تنبيهات هجوم جماعي: {raids}\n"
+        f"إشارات حسابات للمراجعة: {risk}\n\n"
+        "هذا تقدير مبني على الأحداث المسجلة، ولا ينفذ عقوبات تلقائية."
+    )
+
+
+def nexus_personality_summary(chat_id, user_id):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    activity = info.get("activity", {}).get(str(user_id), {})
+    count = max(0, int(activity.get("count", 0)))
+    profile = info.get("nexus_member_profiles", {}).get(str(user_id), {})
+    samples = max(0, int(profile.get("message_count", 0)))
+    if samples < 10:
+        return "📊 ما عندي عينة كافية بعد. أحتاج 10 رسائل على الأقل حتى أوصف نمط المشاركة."
+    social = "مشارك باستمرار" if count >= 100 else "مشارك باعتدال" if count >= 25 else "قليل المشاركة"
+    return (
+        "🧩 تحليل نمط المشاركة (مو تشخيص شخصية)\n\n"
+        f"العضو: {activity.get('name', 'عضو')}\n"
+        f"الرسائل المسجلة: {count}\n"
+        f"النمط الظاهر: {social}\n"
+        f"العينة المتاحة: {samples} رسالة\n\n"
+        "التحليل يقتصر على نشاط المجموعة ولا يستنتج صفات نفسية أو معلومات حساسة."
+    )
+
+
+async def nexus_undo_last_action(message, chat_id, user, context):
+    if not await is_admin(chat_id, user.id, context):
+        await message.reply_text("⛔ التراجع عن الإجراءات يحتاج صلاحية إدارة.")
+        return
+    info = nexus_feature_defaults(chat_data(chat_id))
+    candidate = next(
+        (item for item in reversed(info.get("logs", []))
+         if int(item.get("target_id", 0)) and any(
+             token in str(item.get("action", "")).lower()
+             for token in ("إنذار", "انذار", "كتم", "حظر")
+         )),
+        None,
+    )
+    if not candidate:
+        await message.reply_text("ما لكيت إجراءً حديثاً قابلاً للتراجع ضمن السجل.")
+        return
+    target_id = int(candidate["target_id"])
+    action = str(candidate.get("action", ""))
+    try:
+        if "إنذار" in action or "انذار" in action:
+            warnings = info.setdefault("warnings", {})
+            key = str(target_id)
+            warnings[key] = max(0, int(warnings.get(key, 0)) - 1)
+            if warnings[key] == 0:
+                warnings.pop(key, None)
+            result = "إزالة إنذار"
+        elif "كتم" in action:
+            await unmute_member(chat_id, target_id, context)
+            info.setdefault("muted", {}).pop(str(target_id), None)
+            result = "فك كتم"
+        elif "حظر" in action:
+            await context.bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
+            info.setdefault("banned", {}).pop(str(target_id), None)
+            result = "فك حظر"
+        else:
+            await message.reply_text("هذا الإجراء غير مدعوم للتراجع الآمن.")
+            return
+    except TelegramError:
+        await message.reply_text("❌ تيليگرام رفض التراجع. تحقق من صلاحيات البوت وحالة العضو.")
+        return
+    info.setdefault("nexus_undo_stack", []).append({
+        "time": int(time.time()), "action": result, "target_id": target_id,
+        "source_action": action, "actor_id": int(user.id),
+    })
+    log_action(chat_id, user, f"تراجع عن إجراء: {result}")
+    save_data()
+    await message.reply_text(f"↩️ تم تنفيذ التراجع: {result} للعضو ID {target_id}.")
+
+
+async def handle_nexus_feature_commands(message, chat_id, user, text, context):
+    raw = (text or "").strip()
+    normalized = normalize_game_text(raw)
+    info = nexus_feature_defaults(chat_data(chat_id))
+
+    if normalized in ("السمعه", "نظام السمعه", "مركز السمعه", "ترتيب السمعه"):
+        await message.reply_text(nexus_reputation_board(chat_id))
+        return True
+    if normalized in ("نقاط سمعتي", "رصيدي", "نقاط التقييم"):
+        await message.reply_text(f"⭐ رصيد سمعتك: {nexus_reputation_score(chat_id, user.id)} نقطة.")
+        return True
+    if normalized in ("لوحه المجموعه", "مراقبه المجموعه", "لوحه المراقبه"):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ لوحة المراقبة خاصة بالإدارة.")
+        else:
+            await message.reply_text(nexus_group_dashboard(chat_id))
+        return True
+    if normalized in ("التقرير اليومي", "تقرير يومي"):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ التقرير اليومي خاص بالإدارة.")
+        else:
+            await message.reply_text(nexus_daily_report(chat_id))
+        return True
+    if normalized.startswith("المحقق "):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ المحقق الذكي خاص بالإدارة.")
+        else:
+            await message.reply_text(nexus_investigate(chat_id, raw.split(maxsplit=1)[1]))
+        return True
+    if normalized in ("فحص الوهميين", "الحسابات المشبوهه", "فحص الحسابات"):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ فحص الحسابات خاص بالإدارة.")
+        else:
+            await message.reply_text(nexus_security_review(chat_id))
+        return True
+    if normalized in ("التنبؤ بالمشاكل", "الدفاع التكيفي", "حاله الدفاع"):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ هذا التقرير خاص بالإدارة.")
+        else:
+            await message.reply_text(nexus_prediction(chat_id))
+        return True
+    if normalized in ("تحليل نشاطي", "تحليل شخصيتي"):
+        await message.reply_text(nexus_personality_summary(chat_id, user.id))
+        return True
+    if normalized in ("العقل الجماعي", "ذاكره مترابطه"):
+        facts = [f.get("text", "") for f in info.get("nexus_facts", []) if isinstance(f, dict) and f.get("scope") == "group"]
+        context_items = info.get("nexus_group_context", [])
+        await message.reply_text(
+            "🧠 العقل الجماعي — ذاكرة هذه المجموعة\n\n"
+            f"حقائق المجموعة المحفوظة: {len(facts)}\n"
+            f"رسائل السياق المتاحة: {len(context_items)}\n\n"
+            + ("\n".join("• " + str(x) for x in facts[-10:]) if facts else "ماكو حقائق جماعية محفوظة بعد.")
+        )
+        return True
+    if normalized in ("المدير التنفيذي", "تقرير المدير التنفيذي", "قرار نيكسوس"):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ المدير التنفيذي الذكي مخصص للإدارة.")
+        else:
+            await message.reply_text(
+                "🧭 تقرير المدير التنفيذي\n\n" + nexus_group_dashboard(chat_id)
+                + "\n\n" + nexus_prediction(chat_id)
+                + "\n\nالتوصية: راجع الإشارات الأمنية أولاً، ثم عالج الإنذارات المتكررة يدوياً."
+            )
+        return True
+    if normalized in ("مركز العمليات", "مركز الحمايه", "مركز الحماية"):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ مركز العمليات خاص بالإدارة.")
+        else:
+            await message.reply_text(
+                "🛡️ مركز العمليات الذكي\n\n" + nexus_group_dashboard(chat_id)
+                + "\n\n" + nexus_security_review(chat_id)
+            )
+        return True
+    if normalized in ("الأرشيف الجنائي", "الارشيف الجنائي", "أرشيف الأدلة", "ارشيف الادله"):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ الأرشيف خاص بالإدارة.")
+        else:
+            archive = info.get("nexus_evidence_archive", [])
+            logs = info.get("logs", [])[-10:]
+            lines = ["🗃️ الأرشيف الجنائي — سجلات موثقة"]
+            lines.extend(f"• {x.get('action')} | {x.get('actor')} | الهدف: {x.get('target') or '-'}" for x in reversed(logs))
+            lines.append(f"\nأدلة محفوظة: {len(archive)}")
+            await message.reply_text("\n".join(lines))
+        return True
+    if normalized in ("اقتراحات نيكسوس", "اقتراحات اقوى", "اقتراحات المجموعة"):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ الاقتراحات الإدارية خاصة بالإدارة.")
+        else:
+            await message.reply_text(
+                "💡 اقتراحات نيكسوس\n\n"
+                "• راجع أعلى الأعضاء إنذاراً من قسم الإنذارات.\n"
+                "• فعّل تقرير الحماية الدوري لمتابعة التغيرات.\n"
+                "• راجع الحسابات ذات مؤشرات الخطر قبل اتخاذ أي إجراء.\n"
+                "• استخدم لوحة المراقبة لمقارنة النشاط خلال الأيام القادمة."
+            )
+        return True
+    if normalized in ("التراجع عن اخر اجراء", "تراجع عن اخر اجراء", "تراجع"):
+        await nexus_undo_last_action(message, chat_id, user, context)
+        return True
+    if normalized in ("تحدي اليوم", "المسابقة اليومية", "تحديات المجموعة"):
+        today = time.strftime("%Y-%m-%d")
+        info["nexus_challenges"].setdefault("daily", {}).setdefault(today, {"participants": {}})
+        await message.reply_text(
+            "🏁 تحدي اليوم\n\nشارك برسالة مفيدة أو إجابة لعبة؛ كل 10 رسائل تمنح نقطة سمعة.\n"
+            + nexus_reputation_board(chat_id, 5)
+        )
+        return True
+    if normalized.startswith("إعلان جدولة ") or normalized.startswith("اعلان جدولة "):
+        if not await is_group_owner(chat_id, user.id, context):
+            await message.reply_text("⛔ جدولة الإعلانات خاصة بمالك المجموعة.")
+            return True
+        match = re.match(r"^/?(?:إعلان|اعلان) جدولة\s+(\S+)\s+(.+)$", raw, re.I)
+        seconds = parse_duration_seconds(match.group(1)) if match else None
+        body = match.group(2).strip() if match else ""
+        if seconds is None or not body:
+            await message.reply_text("اكتب: إعلان جدولة 2h نص الإعلان")
+            return True
+        items = info.setdefault("scheduled_messages", [])
+        next_id = max([int(x.get("id", 0)) for x in items] or [0]) + 1
+        items.append({"id": next_id, "due": int(time.time()) + seconds, "text": body[:3500], "created_by": user.id, "kind": "ad"})
+        save_data()
+        log_action(chat_id, user, f"جدولة إعلان رقم {next_id}")
+        await message.reply_text(f"📢 تمت جدولة الإعلان رقم {next_id}.")
+        return True
+    if normalized in ("تشغيل التقرير اليومي", "تفعيل التقرير اليومي"):
+        if not await is_group_owner(chat_id, user.id, context):
+            await message.reply_text("⛔ تفعيل التقرير اليومي خاص بمالك المجموعة.")
+        else:
+            info["nexus_daily_report_enabled"] = True
+            info["nexus_next_daily_report_at"] = int(time.time()) + 86400
+            save_data()
+            await message.reply_text("✅ تم تفعيل التقرير اليومي الذكي، وسيصل أول تقرير بعد 24 ساعة.")
+        return True
+    if normalized in ("إيقاف التقرير اليومي", "ايقاف التقرير اليومي"):
+        if not await is_group_owner(chat_id, user.id, context):
+            await message.reply_text("⛔ إيقاف التقرير اليومي خاص بمالك المجموعة.")
+        else:
+            info["nexus_daily_report_enabled"] = False
+            save_data()
+            await message.reply_text("🛑 تم إيقاف التقرير اليومي الذكي.")
+        return True
+    return False
+
+
+
 # =========================================================
 # MODERATION HANDLER
 # =========================================================
@@ -5759,6 +6153,7 @@ async def moderate(update, context):
     track_group_message(message)
     chat_data(chat.id)["title"] = chat.title or str(chat.id)
     await count_activity(chat.id, user)
+    nexus_award_reputation(chat.id, user)
 
     if normalize_game_text(text).strip() == "فاتني شنو":
         await handle_recap_request(message, user, context)
@@ -5768,6 +6163,9 @@ async def moderate(update, context):
     profile_command = normalize_game_text(text).strip()
     if profile_command in ("ا", "ايدي"):
         await show_member_profile(message, chat.id, user, context)
+        return
+
+    if await handle_nexus_feature_commands(message, chat.id, user, text, context):
         return
 
     # معالجة طلبات الحذف وموافقة مالك البوت قبل أوامر المجموعة والذكاء الاصطناعي.
