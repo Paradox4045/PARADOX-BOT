@@ -580,6 +580,7 @@ def track_group_message(message):
     history.append(item)
     info = chat_data(message.chat.id)
     info["message_history"] = list(history)
+    track_recap_message(message)
     save_data()
 
 
@@ -5450,10 +5451,17 @@ def track_recap_message(message):
 
     now = time.time()
     cutoff = now - 7 * 24 * 60 * 60
-    history[:] = [
-        item for item in history
-        if isinstance(item, dict) and float(item.get("date", 0) or 0) >= cutoff
-    ]
+    retained = []
+    for item in history:
+        if not isinstance(item, dict):
+            continue
+        try:
+            item_date = float(item.get("date", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        if item_date >= cutoff:
+            retained.append(item)
+    history[:] = retained
     history.append({
         "date": float(message.date.timestamp()),
         "user_id": int(message.from_user.id),
@@ -5461,19 +5469,23 @@ def track_recap_message(message):
         "text": text[:350],
     })
     info["recap_history"] = history[-500:]
-    save_data()
 
 
 async def handle_recap_request(message, user, context):
     """يلخّص آخر 24 ساعة ويرسل النتيجة إلى صاحب الطلب بالخاص حصراً."""
     info = chat_data(message.chat.id)
     now = time.time()
-    recent = [
-        item for item in info.get("recap_history", [])
-        if isinstance(item, dict)
-        and now - float(item.get("date", 0) or 0) <= 24 * 60 * 60
-        and str(item.get("text", "")).strip()
-    ][-100:]
+    recent = []
+    for item in info.get("recap_history", []):
+        if not isinstance(item, dict) or not str(item.get("text", "")).strip():
+            continue
+        try:
+            item_date = float(item.get("date", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= now - item_date <= 24 * 60 * 60:
+            recent.append(item)
+    recent = recent[-100:]
 
     if not recent:
         summary = (
@@ -5589,8 +5601,6 @@ async def moderate(update, context):
     if normalize_game_text(text).strip() == "فاتني شنو":
         await handle_recap_request(message, user, context)
         return
-
-    track_recap_message(message)
 
     # أوامر الملف الشخصي: حرف الألف العربي وحده أو كلمة ايدي فقط.
     profile_command = normalize_game_text(text).strip()
