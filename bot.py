@@ -5613,7 +5613,7 @@ async def start_game(chat_id, message, game, starter=None):
         states[game] = state
         sent = await message.reply_text(
             "🎲 **جولة حجر النرد بدأت!**\n"
-            "كل عضو يضغط زر الرمي مرة واحدة فقط. أعلى رمية تفوز بالجولة!\n"
+            "كل عضو يضغط زر الرمي مرة واحدة فقط. أعلى رمية تفوز بالجولة!",
             reply_markup=InlineKeyboardMarkup([[
                 InlineKeyboardButton("🎲 ارمِ النرد", callback_data="game:dice:roll")
             ]]),
