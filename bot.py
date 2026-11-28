@@ -5573,7 +5573,7 @@ async def start_game(chat_id, message, game, starter=None):
     elif game == "word":
         item = random.choice(WORD_QUESTIONS)
         state = {"type": "word", "answer": item["a"], "question": item["q"]}
-        prompt = "🔤 **تحدي الكلمات**\nرتّب الحروف التالية حتى تكوّن كلمة:\n" + item["q"] + "\n\nأول عضو يكتبها صح يفوز! إذا أكو أكثر من لعبة شغالة، ردّوا على رسالة هذا التحدي."
+        prompt = "🔤 **تحدي الكلمات**\nرتّب الحروف التالية حتى تكوّن كلمة:\n" + item["q"] + "\n\nأول عضو يكتبها صح يفوز!"
     elif game == "fakkik":
         item = random.choice(FAKKIK_QUESTIONS)
         state = {"type": "fakkik", "answer": item["a"], "question": item["q"]}
@@ -5596,15 +5596,14 @@ async def start_game(chat_id, message, game, starter=None):
             answer = item["a"]
             title, question = "➗ رياضيات", item["q"]
         state = {"type": "text_answer", "answer": answer, "question": question}
-        prompt = f"{title}\n{question}\n\nاكتبوا الجواب برسالة هنا. إذا أكثر من لعبة شغالة، ردّوا على رسالة اللعبة المطلوبة. أول إجابة صحيحة تربح 3 نقاط ⭐"
+        prompt = f"{title}\n{question}\n\nاكتبوا الجواب برسالة هنا. أول إجابة صحيحة تربح 3 نقاط ⭐"
     elif game == "number":
         number = random.randint(1, 20)
         state = {"type": "number", "answer": str(number), "question": "خمن الرقم"}
         prompt = (
             "🔢 **خمن الرقم**\n"
             "اخترت رقماً من 1 إلى 20.\n"
-            "أول عضو يخمنه بشكل صحيح يربح 3 نقاط ⭐\n"
-            "إذا أكو أكثر من لعبة شغالة، ردّوا على رسالة خمن الرقم."
+            "أول عضو يخمنه بشكل صحيح يربح 3 نقاط ⭐"
         )
     elif game == "dice":
         state = {"type": "dice", "participants": [], "results": {}}
@@ -5615,7 +5614,6 @@ async def start_game(chat_id, message, game, starter=None):
         sent = await message.reply_text(
             "🎲 **جولة حجر النرد بدأت!**\n"
             "كل عضو يضغط زر الرمي مرة واحدة فقط. أعلى رمية تفوز بالجولة!\n"
-            "تگدرون تلعبون ألعاب ثانية بنفس الوقت.",
             reply_markup=InlineKeyboardMarkup([[
                 InlineKeyboardButton("🎲 ارمِ النرد", callback_data="game:dice:roll")
             ]]),
