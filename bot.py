@@ -5685,29 +5685,136 @@ def nexus_security_review(chat_id):
 
 
 def nexus_investigate(chat_id, query):
+    """Search the group's recorded moderation, security, report and evidence trail."""
     info = nexus_feature_defaults(chat_data(chat_id))
+    query = str(query or "").strip()[:100]
     needle = normalize_game_text(query)
     if not needle:
-        return "اكتب: المحقق كلمة أو اسم أو معرّف."
-    found = []
-    for item in reversed(info.get("nexus_feature_events", [])[-500:]):
-        hay = normalize_game_text(" ".join(str(item.get(k, "")) for k in ("kind", "name", "details", "user_id")))
-        if needle in hay:
-            stamp = time.strftime("%m-%d %H:%M", time.localtime(int(item.get("time", 0))))
-            found.append(f"• {stamp} | {item.get('name')}: {item.get('kind')} — {item.get('details', '')}")
-    for item in reversed(info.get("logs", [])[-300:]):
-        hay = normalize_game_text(" ".join(str(item.get(k, "")) for k in ("actor", "action", "target", "target_id")))
-        if needle in hay:
-            stamp = time.strftime("%m-%d %H:%M", time.localtime(int(item.get("time", 0))))
-            found.append(f"• {stamp} | {item.get('actor')}: {item.get('action')} ← {item.get('target', '')}")
-    for item in reversed(info.get("reports", [])[-100:]):
-        hay = normalize_game_text(" ".join(str(item.get(k, "")) for k in ("name", "details", "user_id")))
-        if needle in hay:
-            stamp = time.strftime("%m-%d %H:%M", time.localtime(int(item.get("time", 0))))
-            found.append(f"• بلاغ {stamp} | {item.get('name')}: {str(item.get('details', ''))[:180]}")
-    if not found:
-        return f"🕵️ ما لكيت سجلات مطابقة لـ «{query}» ضمن الأرشيف المتاح."
-    return "🕵️ نتائج المحقق الذكي\n\n" + "\n".join(found[:20])
+        return "اكتب: المحقق اسم عضو أو كلمة أو معرّف."
+
+    records = []
+
+    def add_record(source, item, searchable, title, details=""):
+        if not isinstance(item, dict):
+            return
+        haystack = normalize_game_text(" ".join(str(value or "") for value in searchable))
+        if needle not in haystack:
+            return
+        try:
+            stamp_value = int(item.get("time", item.get("last_seen", 0)) or 0)
+        except (TypeError, ValueError):
+            stamp_value = 0
+        records.append({
+            "time": stamp_value,
+            "source": source,
+            "title": str(title or "حدث مسجل")[:100],
+            "details": str(details or "")[:220],
+            "name": str(item.get("name") or item.get("target") or item.get("actor") or "غير محدد")[:80],
+            "user_id": str(item.get("user_id") or item.get("target_id") or ""),
+        })
+
+    # NEXUS feature/security events.
+    for item in info.get("nexus_feature_events", [])[-500:]:
+        add_record(
+            "حدث NEXUS", item,
+            (item.get(k, "") for k in ("kind", "name", "details", "user_id")),
+            item.get("kind", "حدث"),
+            item.get("details", ""),
+        )
+
+    # Administrative action log (actor and affected member are both searchable).
+    for item in info.get("logs", [])[-300:]:
+        add_record(
+            "سجل الإدارة", item,
+            (item.get(k, "") for k in ("actor", "actor_id", "action", "target", "target_id")),
+            item.get("action", "إجراء إداري"),
+            f"المنفذ: {item.get('actor', 'النظام')} | العضو المستهدف: {item.get('target') or '-'}",
+        )
+
+    # Member-submitted reports.
+    for item in info.get("reports", [])[-100:]:
+        add_record(
+            "بلاغ عضو", item,
+            (item.get(k, "") for k in ("id", "name", "details", "user_id")),
+            f"بلاغ رقم {item.get('id', '-')}",
+            item.get("details", ""),
+        )
+
+    # Evidence archive, including warning records.
+    for item in info.get("nexus_evidence_archive", [])[-300:]:
+        add_record(
+            "الأرشيف الجنائي", item,
+            (item.get(k, "") for k in ("kind", "name", "details", "user_id")),
+            item.get("kind", "دليل محفوظ"),
+            item.get("details", ""),
+        )
+
+    # Latest stored risk indicators are review leads, not proof of wrongdoing.
+    for user_id, item in info.get("nexus_security_signals", {}).items():
+        if not isinstance(item, dict):
+            continue
+        searchable = (user_id, item.get("name", ""), item.get("risk", ""), " ".join(item.get("reasons", [])))
+        add_record(
+            "إشارة أمنية", {**item, "user_id": user_id},
+            searchable,
+            f"مؤشر مراجعة {item.get('risk', 0)}/100",
+            "؛ ".join(item.get("reasons", [])),
+        )
+
+    # Merge exact duplicate records produced by the same action being written
+    # to both the event stream and evidence archive.
+    merged = {}
+    for record in records:
+        signature = (
+            record["time"], normalize_game_text(record["name"]),
+            normalize_game_text(record["title"]), normalize_game_text(record["details"]),
+        )
+        if signature in merged:
+            sources = merged[signature]["source"]
+            if record["source"] not in sources.split(" + "):
+                merged[signature]["source"] = sources + " + " + record["source"]
+        else:
+            merged[signature] = record
+    results = sorted(merged.values(), key=lambda row: row["time"], reverse=True)
+
+    if not results:
+        return (
+            f"🕵️ ما لكيت سجلات مطابقة لـ «{query}».\n"
+            "بحثت في أحداث NEXUS وسجل الإدارة وبلاغات الأعضاء والأرشيف والإشارات الأمنية."
+        )
+
+    source_counts = {}
+    for record in results:
+        for source in record["source"].split(" + "):
+            source_counts[source] = source_counts.get(source, 0) + 1
+
+    lines = [
+        "🕵️ ملف نتائج المحقق الذكي",
+        f"🔎 عبارة البحث: {query}",
+        f"📚 النتائج المطابقة: {len(results)}",
+        "🗂️ المصادر: " + "، ".join(f"{name} ({count})" for name, count in sorted(source_counts.items())),
+        "",
+    ]
+    for record in results[:20]:
+        if record["time"] > 0:
+            stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(record["time"]))
+        else:
+            stamp = "وقت غير مسجل"
+        identity = record["name"]
+        if record["user_id"]:
+            identity += f" | ID: {record['user_id']}"
+        lines.append(
+            f"• {stamp} | {record['source']}\n"
+            f"  {record['title']} | {identity}\n"
+            f"  {record['details'] or 'لا توجد تفاصيل إضافية.'}"
+        )
+    if len(results) > 20:
+        lines.append(f"\n📄 عُرضت أحدث 20 نتيجة من أصل {len(results)}.")
+    lines.append(
+        "\n⚠️ المحقق يعرض السجلات التي حفظها البوت فقط؛ "
+        "لا يقرأ الرسائل المحذوفة أو المحادثات الخاصة، والنتيجة ليست حكماً بإدانة أي عضو."
+    )
+    return "\n".join(lines)
 
 
 def nexus_prediction(chat_id):
