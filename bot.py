@@ -1421,6 +1421,7 @@ def protection_text(chat_id):
 
 def role_users_keyboard(chat_id, role):
     return InlineKeyboardMarkup([
+        [InlineKeyboardButton("➕ إضافة عضو لهذه الرتبة", callback_data=f"ra:{chat_id}:{role}")],
         [InlineKeyboardButton("⬅️ الرجوع لصلاحيات الرتبة", callback_data=f"ar:{chat_id}:{role}")],
         [InlineKeyboardButton("⬅️ قائمة الرتب", callback_data=f"rm:{chat_id}")],
     ])
@@ -2440,6 +2441,43 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         text = f"👥 أعضاء رتبة {ROLE_INFO[role][1]}\n\n" + ("\n".join(f"• {name}" for name in members[:30]) if members else "ماكو أشخاص معينين بهذه الرتبة.")
         text += "\n\nلإضافة شخص: رد على رسالته بأمر تعيين الرتبة."
         await query.edit_message_text(text, reply_markup=role_users_keyboard(chat_id, role))
+        return
+
+    if action.startswith("ra:"):
+        try:
+            _, raw_chat, role = action.split(":")
+            chat_id = int(raw_chat)
+        except ValueError:
+            await query.answer("بيانات غير صحيحة.", show_alert=True)
+            return
+        if role not in ROLE_ORDER:
+            await query.answer("رتبة غير صحيحة.", show_alert=True)
+            return
+        if not (
+            await is_group_owner(chat_id, user.id, context)
+            or await has_permission(chat_id, user.id, "manage_roles", context)
+        ):
+            await query.answer("ما عندك صلاحية إضافة أعضاء للرتب.", show_alert=True)
+            return
+        emoji, title = ROLE_INFO[role]
+        command_by_role = {
+            "owner": "رفع مالك",
+            "deputy": "رفع نائب",
+            "admin": "تعيين إداري",
+            "supervisor": "رفع مشرف",
+            "assistant": "تعيين مساعد",
+            "observer": "تعيين مراقب",
+        }
+        await query.answer()
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=(
+                f"➕ إضافة عضو إلى رتبة {emoji} {title}\n\n"
+                "حتى أضيفه بشكل صحيح، ارجع للمجموعة ورد على رسالة العضو المطلوب، "
+                f"واكتب الأمر التالي:\n«{command_by_role[role]}»\n\n"
+                "راح أتحقق من صلاحيتك ومستوى الرتبة قبل تنفيذ الإضافة."
+            ),
+        )
         return
 
     if action.startswith("ruser:"):
