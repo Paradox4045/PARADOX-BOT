@@ -5899,17 +5899,22 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
         return True
     if normalized in ("تحدي اليوم", "المسابقة اليومية", "تحديات المجموعة"):
         today = time.strftime("%Y-%m-%d")
-        info["nexus_challenges"].setdefault("daily", {}).setdefault(today, {"participants": {}})
+        challenges = info["nexus_challenges"].setdefault("daily", {})
+        state = challenges.setdefault(today, {})
+        if not state.get("answer"):
+            left, right = random.randint(3, 12), random.randint(2, 9)
+            state.update({"question": f"{left} × {right}", "answer": str(left * right), "participants": {}, "created_at": int(time.time())})
+            save_data()
         await message.reply_text(
-            "🏁 تحدي اليوم\n\nشارك برسالة مفيدة أو إجابة لعبة؛ كل 10 رسائل تمنح نقطة سمعة.\n"
-            + nexus_reputation_board(chat_id, 5)
+            f"🏁 تحدي اليوم\n\nحل المسألة: {state['question']} = ؟\n"
+            "أول إجابة صحيحة تحصل على 5 نقاط سمعة. اكتب الناتج برسالة داخل المجموعة."
         )
         return True
     if normalized.startswith("اعلان متكرر "):
         if not await is_group_owner(chat_id, user.id, context):
             await message.reply_text("⛔ جدولة الإعلانات المتكررة خاصة بمالك المجموعة.")
             return True
-        match = re.match(r"^/?(?:إعلان|اعلان) متكرر\\s+(\\S+)\\s+(.+)$", raw, re.I)
+        match = re.match(r"^/?(?:إعلان|اعلان) متكرر\s+(\S+)\s+(.+)$", raw, re.I)
         seconds = parse_duration_seconds(match.group(1)) if match else None
         body = match.group(2).strip() if match else ""
         if seconds is None or not body or seconds < 3600:
@@ -6219,6 +6224,22 @@ async def moderate(update, context):
 
     if await handle_nexus_feature_commands(message, chat.id, user, text, context):
         return
+
+    # Resolve the current daily challenge without intercepting unrelated conversation.
+    if text.strip().isdigit():
+        today = time.strftime("%Y-%m-%d")
+        challenge = nexus_feature_defaults(chat_data(chat.id))["nexus_challenges"].get("daily", {}).get(today, {})
+        if challenge.get("answer") and str(text.strip()) == str(challenge.get("answer")):
+            winners = challenge.setdefault("participants", {})
+            if not winners:
+                winners[str(user.id)] = {"name": user.full_name, "time": int(time.time())}
+                nexus_award_reputation(chat.id, user, amount=5, reason="الفوز بتحدي اليوم")
+                record = chat_data(chat.id)["nexus_reputation"].setdefault(str(user.id), {"name": user.full_name, "points": 0, "messages": 0})
+                record["points"] = int(record.get("points", 0)) + 5
+                save_data()
+                await message.reply_text(f"🏆 إجابة صحيحة يا {user.first_name}! ربحت 5 نقاط سمعة.")
+                return
+
 
     # معالجة طلبات الحذف وموافقة مالك البوت قبل أوامر المجموعة والذكاء الاصطناعي.
     if await handle_nexus_delete_request(message, chat.id, user, context, text):
