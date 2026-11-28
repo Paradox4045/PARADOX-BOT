@@ -158,7 +158,7 @@ ROLE_COMMANDS = {
     ],
     "admin": [
         ("حظر", "حظر عضو", "ban"), ("فك_الحظر", "فك الحظر", "ban"),
-        ("كتم", "كتم عضو", "mute"), ("فك_الكتم", "فك الكتم", "mute"),
+        ("كتم", "كتم عضو", "mute"), ("فك_الكتم", "فك الكتم", "unmute"),
         ("طرد", "طرد عضو", "kick"), ("إنذار", "توجيه إنذار", "warnings"),
         ("إزالة_إنذار", "إزالة إنذار", "warnings"), ("مسح", "حذف الرسائل", "delete"),
         ("تثبيت", "تثبيت رسالة", "pin"), ("إلغاء_التثبيت", "إلغاء تثبيت رسالة", "pin"),
@@ -905,14 +905,23 @@ def assigned_role(chat_id, user_id):
     return record.get("role") if isinstance(record, dict) else None
 
 
+def is_active_group_member(member):
+    """لا تعتمد الرتب الداخلية إلا إذا كان صاحبها ما زال عضواً فعلياً بالمجموعة."""
+    if member is None:
+        return False
+    status = getattr(member, "status", None)
+    if status in ("creator", "administrator", "member"):
+        return True
+    return status == "restricted" and bool(getattr(member, "is_member", False))
+
+
 async def is_group_owner(chat_id, user_id, context):
     # ملكية المجموعة مستقلة عن ملكية البوت الأساسي.
-    # المالك هو منشئ مجموعة تيليجرام أو من عُيّن مالكاً داخل هذه المجموعة فقط.
+    # المالك هو منشئ مجموعة تيليجرام أو عضو يحمل رتبة المالك داخل هذه المجموعة.
     member = await get_member(chat_id, user_id, context)
-    return bool(
-        (member and member.status == "creator")
-        or assigned_role(chat_id, user_id) == "owner"
-    )
+    if member and member.status == "creator":
+        return True
+    return assigned_role(chat_id, user_id) == "owner" and is_active_group_member(member)
 
 
 def nexus_is_enabled(chat_id):
@@ -962,29 +971,34 @@ async def handle_nexus_control(update, context):
 
 async def is_admin(chat_id, user_id, context):
     member = await get_member(chat_id, user_id, context)
+    if member and member.status in ("administrator", "creator"):
+        return True
     role = assigned_role(chat_id, user_id)
-    return bool(
-        (member and member.status in ("administrator", "creator"))
-        or role in ("owner", "deputy", "admin")
-    )
+    return role in ("owner", "deputy", "admin") and is_active_group_member(member)
 
 
 async def has_permission(chat_id, user_id, permission, context):
-    if await is_group_owner(chat_id, user_id, context):
+    member = await get_member(chat_id, user_id, context)
+    role = assigned_role(chat_id, user_id)
+
+    if member and member.status == "creator":
         return True
 
-    info = chat_data(chat_id)
-    role = assigned_role(chat_id, user_id)
-    if role in ROLE_ORDER:
+    # لا تكفي الرتبة المحفوظة وحدها: العضو الذي غادر أو طُرد لا يحتفظ
+    # بإمكانية إدارة المجموعة من الخاص عبر أزرار قديمة.
+    if role in ROLE_ORDER and is_active_group_member(member):
+        if role == "owner":
+            return True
+        info = chat_data(chat_id)
         record = info["roles"].get(str(user_id), {})
         overrides = record.get("overrides", {})
         if permission in overrides:
             return bool(overrides[permission])
         return bool(info["role_permissions"].get(role, {}).get(permission, False))
 
-    member = await get_member(chat_id, user_id, context)
     if not member or member.status != "administrator":
         return False
+    info = chat_data(chat_id)
     saved = info["admin_permissions"].get(str(user_id))
     return bool(saved and saved.get(permission, False))
 
