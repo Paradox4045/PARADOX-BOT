@@ -7082,10 +7082,13 @@ async def nexus_owner_command_brain(update, context):
         "summary": label,
     }
     save_data()
-    keyboard = InlineKeyboardMarkup([[
-        InlineKeyboardButton("✅ موافقة وتنفيذ", callback_data=f"nxo:yes:{message.message_id}"),
-        InlineKeyboardButton("❌ رفض", callback_data=f"nxo:no:{message.message_id}"),
-    ]])
+    keyboard = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("✅ موافقة وتنفيذ", callback_data=f"nxo:yes:{message.message_id}"),
+            InlineKeyboardButton("❌ رفض", callback_data=f"nxo:no:{message.message_id}"),
+        ],
+        [InlineKeyboardButton("✏️ تعديل الطلب", callback_data=f"nxo:edit:{message.message_id}")],
+    ])
     await message.reply_text(
         "🧠 هذا اللي فهمته من طلبك:\n\n"
         f"• الإجراء: {label}\n• العضو: {target_name} (ID: {target_id})\n\n"
@@ -7124,6 +7127,14 @@ async def nexus_owner_command_callback(update, context):
         save_data()
         await query.edit_message_text("🛑 تم رفض الطلب. لم أنفّذ أي إجراء.")
         await query.answer("تم الرفض.")
+        return
+    if parts[1] == "edit":
+        pending_map.pop(parts[2], None)
+        save_data()
+        await query.edit_message_text(
+            "✏️ ألغيت تفاصيل الطلب السابق دون تنفيذ أي إجراء. أرسل طلبك من جديد بالتفاصيل الصحيحة."
+        )
+        await query.answer("أرسل الطلب المعدّل.")
         return
     if parts[1] != "yes":
         await query.answer("اختيار غير صالح.", show_alert=True)
