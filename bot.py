@@ -1503,7 +1503,7 @@ async def handle_natural_role_management(message, chat_id, actor, context):
         return True
 
     role_query = re.fullmatch(
-        r"(?:صلاحيات|اعرض صلاحيات|شنو صلاحيات|تفاصيل رتبة)\\s+(.+)", normalized
+        r"(?:صلاحيات|اعرض صلاحيات|شنو صلاحيات|تفاصيل رتبة)\s+(.+)", normalized
     )
     if role_query and role_query.group(1).strip() in role_aliases:
         role = role_aliases[role_query.group(1).strip()]
@@ -1514,7 +1514,7 @@ async def handle_natural_role_management(message, chat_id, actor, context):
         return True
 
     role_members_query = re.fullmatch(
-        r"(?:منو اعضاء|اعرض اعضاء|اعضاء|قائمة اعضاء)\\s+(?:رتبة\\s+)?(.+)", normalized
+        r"(?:منو اعضاء|اعرض اعضاء|اعضاء|قائمة اعضاء)\s+(?:رتبة\s+)?(.+)", normalized
     )
     if role_members_query and role_members_query.group(1).strip() in role_aliases:
         role = role_aliases[role_members_query.group(1).strip()]
@@ -1530,7 +1530,7 @@ async def handle_natural_role_management(message, chat_id, actor, context):
             lines.extend(f"• {record.get('name') or 'عضو'} — {uid}" for uid, record in members[:50])
         else:
             lines.append("ماكو أعضاء معينين بهذه الرتبة حالياً.")
-        await message.reply_text("\\n".join(lines))
+        await message.reply_text("\n".join(lines))
         return True
 
     permission_aliases = {
