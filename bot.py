@@ -2227,15 +2227,12 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 [
                     [InlineKeyboardButton("👑 إدارة الرتب والصلاحيات", callback_data="rank_system")],
                     [InlineKeyboardButton("📋 أوامر الأعضاء", callback_data="voice_commands_members")],
-                    [InlineKeyboardButton("📊 إحصائيات الأعضاء", callback_data="statistics")],
                 ],
             ),
             "interaction_menu": (
                 "💬 التفاعل والترحيب\nاختار القسم المطلوب:",
                 [
-                    [InlineKeyboardButton("🗣️ التفاعل الاجتماعي", callback_data="ai_social_info")],
                     [InlineKeyboardButton("👋 الترحيب والتنظيم", callback_data="group_help_welcome")],
-                    [InlineKeyboardButton("👤 التحكم بتواصل نيكسوس", callback_data="ai_contact_info")],
                 ],
             ),
             "tools_menu": (
@@ -2249,7 +2246,6 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "group_settings_menu": (
                 "⚙️ إعدادات المجموعة\nإدارة إعدادات المجموعة وأدواتها:",
                 [
-                    [InlineKeyboardButton("🛡️ إعدادات الإدارة والحماية", callback_data="management")],
                     [InlineKeyboardButton("📋 إعدادات وأوامر المجموعة", callback_data="group_commands_help")],
                 ],
             ),
@@ -2414,9 +2410,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "بمعالج الأوامر النصية مع التحقق من الصلاحيات.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🛡️ أوامر الإشراف", callback_data="voice_commands_admin")],
-                [InlineKeyboardButton("👥 أوامر الأعضاء", callback_data="voice_commands_members")],
                 [InlineKeyboardButton("💬 أوامر الرسائل", callback_data="voice_commands_messages")],
-                [InlineKeyboardButton("⚙️ أوامر المجموعة", callback_data="voice_commands_group")],
                 [InlineKeyboardButton("🧠 أوامر نيكسوس", callback_data="voice_commands_nexus")],
                 [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
             ]),
@@ -2479,11 +2473,13 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif action == "group_commands_help":
         await query.answer()
         await query.edit_message_text(
-            "📋 الأوامر الإضافية — PARADOX 404\n\n"
-            "هذه القائمة مخصصة للأوامر التي لا تملك قسماً مستقلاً في لوحة /start.\n"
-            "اختار القسم:",
+            "⚙️ إعدادات وأوامر المجموعة — PARADOX 404\n\n"
+            "الأوامر الخاصة بمعلومات المجموعة وقوانينها وإعداداتها العامة:\n\n"
+            "📜 قوانين — عرض قوانين المجموعة\n"
+            "🗑️ مسح القوانين — للمالك أو صاحب الصلاحية\n"
+            "🔗 رابط المجموعة — عرض رابط الدعوة\n"
+            "ℹ️ معلومات المجموعة — عرض معلوماتها",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("👋 الترحيب والتنظيم", callback_data="group_help_welcome")],
                 [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
             ]),
         )
