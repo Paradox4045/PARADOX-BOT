@@ -2826,9 +2826,9 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif action == "reputation_center":
         await query.edit_message_text(
             "⭐ نظام السمعة والتقييم\n\n"
-            "المخطط المعتمد يجمع نقاط الأعضاء ومستويات السمعة والمكافآت والترقيات وترتيب الأعضاء. "
-            "سيكون مستقلاً لكل مجموعة، مع منع استغلال الرسائل المتكررة لجمع النقاط.\n\n"
-            "🗓️ الحالة: ضمن خطة التطوير، ولم يتم تفعيل نظام السمعة بعد.",
+            "النظام يعمل لكل مجموعة بصورة مستقلة: نقاط السمعة، مكافأة تحدي اليوم، وأوسمة تُحسب من النشاط والسمعة والانتصارات. "
+            "الأوامر: السمعة، نقاط سمعتي، إنجازاتي، إنجازات المجموعة (للإدارة).\n\n"
+            "✅ الحالة: متاح — استخدم الأوامر أعلاه.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("⬅️ رجوع إلى إدارة الأعضاء", callback_data="members_menu")],
                 [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
@@ -2838,8 +2838,8 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif action == "activities_center":
         await query.edit_message_text(
             "🎮 مركز التفاعل والفعاليات\n\n"
-            "يجمع التحديات والمسابقات والألعاب ونظام المكافآت وترتيب الفائزين.\n\n"
-            "الألعاب الحالية متاحة الآن، أما نظام التحديات والمسابقات الموسع فضمن خطة التطوير.",
+            "المتاح: تحدي حساب يومي، ألعاب NEXUS، استطلاعات، وإنجازات الأعضاء.\n\n"
+            "الأوامر: تحدي اليوم، استطلاع السؤال | خيار 1 | خيار 2، إنجازاتي، إنجازات المجموعة.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🎲 فتح الألعاب الحالية", callback_data="games_center")],
                 [InlineKeyboardButton("⬅️ رجوع إلى التفاعل والترحيب", callback_data="interaction_menu")],
@@ -2855,7 +2855,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "• جدولة رسالة 2h النص المراد إرساله\n"
             "• الرسائل المجدولة\n"
             "• إلغاء رسالة مجدولة 1\n\n"
-            "واجهة إدارة الإعلانات المتكاملة والتكرار الدوري ضمن خطة التطوير.",
+            "تتوفر التذكيرات الجماعية أيضاً: تذكير 2h نص التذكير، التذكيرات، وإلغاء رسالة مجدولة رقم.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("⬅️ رجوع إلى التفاعل والترحيب", callback_data="interaction_menu")],
                 [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
@@ -2974,7 +2974,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("الميزة غير معروفة.", show_alert=True)
             return
         await query.edit_message_text(
-            f"{page[0]}\n\n{page[1]}\n\n🗓️ الحالة: ضمن خطة التطوير، ولم يتم تفعيل محركها بعد.",
+            f"{page[0]}\n\n{page[1]}\n\n🟡 الحالة: نسخة تشغيلية أولية؛ تعتمد على السجلات والبيانات المتاحة ولا تدّعي تحليل محادثات غير محفوظة.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("⬅️ رجوع إلى الذكاء الاصطناعي", callback_data="ai_menu")],
                 [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
