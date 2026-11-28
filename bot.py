@@ -1442,7 +1442,7 @@ async def handle_natural_role_management(message, chat_id, actor, context):
     """إدارة الرتب والصلاحيات باللغة الطبيعية مع اعتماد الرد ومعرّف Telegram."""
     raw = (message.text or "").strip()
     normalized = normalize_game_text(raw)
-    normalized = re.sub(r"^(?:يا\\s+)?(?:نيكسوس|نكسوس)\\s+", "", normalized).strip()
+    normalized = re.sub(r"^(?:يا\s+)?(?:نيكسوس|نكسوس)\s+", "", normalized).strip()
     for prefix in ("لو سمحت ", "رجاء ", "ممكن ", "اريد ", "نفذ "):
         if normalized.startswith(prefix):
             normalized = normalized[len(prefix):].strip()
@@ -1465,8 +1465,8 @@ async def handle_natural_role_management(message, chat_id, actor, context):
         "supervisor": "عزل مشرف", "assistant": "عزل مساعد", "observer": "عزل مراقب",
     }
 
-    assign_match = re.fullmatch(r"(?:ارفع|عين|رق|خلي)\\s+(?:رتبة\\s+)?(.+)", normalized)
-    explicit_remove_match = re.fullmatch(r"(?:عزل|اعزل|اسحب رتبة|شيل رتبة)\\s+(.+)", normalized)
+    assign_match = re.fullmatch(r"(?:ارفع|عين|رق|خلي)\s+(?:رتبة\s+)?(.+)", normalized)
+    explicit_remove_match = re.fullmatch(r"(?:عزل|اعزل|اسحب رتبة|شيل رتبة)\s+(.+)", normalized)
     generic_remove = normalized in {
         "نزله من الاشراف", "نزله من الادارة", "نزله", "اعزله",
         "اعزله من منصبه", "عزله من منصبه", "رجعه عضو", "رجعه لعضو",
@@ -1537,14 +1537,14 @@ async def handle_natural_role_management(message, chat_id, actor, context):
         for permission in dict.fromkeys(p for _, _, p in ROLE_COMMANDS[role]):
             enabled = bool(overrides.get(permission, defaults.get(permission, False)))
             lines.append(f"{'✅' if enabled else '❌'} {PERMISSIONS.get(permission, permission)}")
-        await message.reply_text("\\n".join(lines))
+        await message.reply_text("\n".join(lines))
         return True
 
     permission_change = re.fullmatch(
-        r"(?:اعطه|امنحه|اعطيه|خلي عنده)\\s+صلاحية\\s+(.+)", normalized
+        r"(?:اعطه|امنحه|اعطيه|خلي عنده)\s+صلاحية\s+(.+)", normalized
     )
     permission_revoke = re.fullmatch(
-        r"(?:اسحب منه|شيل منه|امنعه من)\\s+صلاحية\\s+(.+)", normalized
+        r"(?:اسحب منه|شيل منه|امنعه من)\s+صلاحية\s+(.+)", normalized
     )
     if permission_change or permission_revoke:
         target = await reply_target(message)
@@ -1580,10 +1580,10 @@ async def handle_natural_role_management(message, chat_id, actor, context):
         return True
 
     role_default_match = re.fullmatch(
-        r"(?:فعل|شغل|امنح)\\s+صلاحية\\s+(.+?)\\s+(?:لل|ل|على)\\s*(.+)", normalized
+        r"(?:فعل|شغل|امنح)\s+صلاحية\s+(.+?)\s+(?:لل|ل|على)\s*(.+)", normalized
     )
     role_default_revoke = re.fullmatch(
-        r"(?:عطل|اوقف|اسحب)\\s+صلاحية\\s+(.+?)\\s+(?:من|لل|ل|على)\\s*(.+)", normalized
+        r"(?:عطل|اوقف|اسحب)\s+صلاحية\s+(.+?)\s+(?:من|لل|ل|على)\s*(.+)", normalized
     )
     if role_default_match or role_default_revoke:
         match = role_default_match or role_default_revoke
