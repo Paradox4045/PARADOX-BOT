@@ -2501,6 +2501,21 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ]),
         )
 
+    elif action == "ai_recap_info":
+        await query.edit_message_text(
+            "فاتني شنو؟\\n\\n"
+            "إذا غبت عن المجموعة وتريد تعرف شنو صار، اكتب «فاتني شنو؟» داخل المجموعة. "
+            "نيكسوس يراجع آخر 24 ساعة من الرسائل النصية التي وصلته بعد تفعيل الميزة، "
+            "ويجهّز لك ملخصاً لأهم النقاشات والقرارات والمواضيع المعلّقة.\\n\\n"
+            "📩 الملخص يوصلك بالخاص وحدك، وما يننشر داخل المجموعة.\\n"
+            "🔒 ذاكرة الملخصات مستقلة لكل مجموعة، وتُحفظ الرسائل النصية لمدة أقصاها 7 أيام.\\n\\n"
+            "ملاحظة: لازم تكون فاتح محادثة نيكسوس بالخاص وضاغط /start حتى يگدر يرسل لك الملخص.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("⬅️ رجوع إلى الذكاء الاصطناعي", callback_data="ai_menu")],
+                [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
+            ]),
+        )
+
     elif action == "recap_info":
         await query.edit_message_text(
             "فاتني شنو؟\n\n"
@@ -2560,7 +2575,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 [InlineKeyboardButton("🔮 التنبؤ بالمشاكل", callback_data="ai_feature:prediction")],
                 [InlineKeyboardButton("👑 المدير التنفيذي الذكي", callback_data="ai_feature:executive")],
                 [InlineKeyboardButton("🧩 تحليل شخصيات الأعضاء", callback_data="ai_feature:profiles")],
-                [InlineKeyboardButton("📝 ملخص المحادثات", callback_data="recap_info")],
+                [InlineKeyboardButton("📝 ملخص المحادثات", callback_data="ai_recap_info")],
                 [InlineKeyboardButton("⚙️ تشغيل وإيقاف الذكاء", callback_data="ai_control_info")],
                 [InlineKeyboardButton("🧠 إعدادات الذاكرة", callback_data="ai_memory_info")],
                 [InlineKeyboardButton("🗣️ التفاعل الاجتماعي", callback_data="ai_social_info")],
