@@ -585,6 +585,7 @@ def chat_data(chat_id):
     info.setdefault("nexus_silenced_users", {})
     info.setdefault("message_history", [])
     info.setdefault("pending_delete_request", None)
+    info.setdefault("pending_delete_requests", [])
     info.setdefault("game_scores", {})
     info.setdefault("game_state", None)  # توافق رجعي مع الجولات القديمة
     info.setdefault("game_states", {})
@@ -734,9 +735,24 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
     info = chat_data(chat_id)
     normalized = normalize_game_text(text or "")
 
-    pending = info.get("pending_delete_request")
+    pending_requests = info.setdefault("pending_delete_requests", [])
+    if not isinstance(pending_requests, list):
+        pending_requests = []
+        info["pending_delete_requests"] = pending_requests
 
-    # Only this group's owner may approve or reject its one pending request.
+    # ترحيل الطلب القديم المحفوظ بصيغة مفردة إلى قائمة انتظار متوافقة.
+    legacy_pending = info.get("pending_delete_request")
+    if isinstance(legacy_pending, dict) and legacy_pending.get("status") in ("pending", "processing"):
+        if not any(
+            item.get("created_at") == legacy_pending.get("created_at")
+            and item.get("requested_by") == legacy_pending.get("requested_by")
+            for item in pending_requests if isinstance(item, dict)
+        ):
+            pending_requests.insert(0, legacy_pending)
+    info["pending_delete_request"] = None
+    pending = pending_requests[0] if pending_requests else None
+
+    # موافقة/رفض المالك يعالج أقدم طلب أولاً، وتبقى بقية الطلبات بانتظار دورها.
     if normalized in ("موافق", "رفض"):
         if not pending:
             return False
@@ -749,9 +765,9 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
             return True
 
         if normalized == "رفض":
-            info["pending_delete_request"] = None
+            pending_requests.pop(0)
             save_data()
-            await message.reply_text("🛑 تم رفض طلب الحذف وإلغاؤه. ما حذفت أي رسالة.")
+            await message.reply_text("🛑 تم رفض أقدم طلب حذف وإلغاؤه. ما حذفت أي رسالة.")
             return True
 
         try:
@@ -771,9 +787,9 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
             if str(value).isdigit()
         ]
         if not message_ids:
-            info["pending_delete_request"] = None
+            pending_requests.pop(0)
             save_data()
-            await message.reply_text("ℹ️ ما بقت رسائل مطابقة للحذف.")
+            await message.reply_text("ℹ️ ما بقت رسائل مطابقة للطلب الحالي.")
             return True
 
         pending["status"] = "processing"
@@ -795,7 +811,8 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
             maxlen=DELETE_TRACK_LIMIT,
         )
         info["message_history"] = list(group_message_history[chat_id])
-        info["pending_delete_request"] = None
+        if pending_requests and pending_requests[0] is pending:
+            pending_requests.pop(0)
         save_data()
 
         log_action(
@@ -822,10 +839,6 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
     )
     if not self_request and not named_request:
         return False
-
-    if pending:
-        await message.reply_text("⏳ أكو طلب حذف سابق بعده بانتظار موافقة المالك. خلّصوه أولاً.")
-        return True
 
     history = list(group_message_history[chat_id])
     now = time.time()
@@ -875,7 +888,7 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
         await message.reply_text("ما لگيت رسائل قابلة للحذف لهذا العضو خلال آخر 48 ساعة من سجل نيكسوس.")
         return True
 
-    info["pending_delete_request"] = {
+    new_request = {
         "status": "pending",
         "target_id": int(target_id),
         "target_name": str(target_name)[:120],
@@ -884,6 +897,7 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
         "message_ids": message_ids,
         "created_at": int(now),
     }
+    pending_requests.append(new_request)
     save_data()
 
     owner_user = None
@@ -919,9 +933,10 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
         f"🔔 {owner_tag}\n"
         f"👤 العضو: {target_name}\n"
         f"📨 عدد الرسائل المحددة: {len(message_ids)}\n"
-        "🔐 بانتظار موافقة مالك المجموعة.\n"
-        "للتنفيذ يكتب المالك: موافق\n"
-        "للإلغاء يكتب: رفض"
+        f"🔐 بانتظار موافقة مالك المجموعة (ترتيب الطلب: {len(pending_requests)}).\n"
+        "تُعالج الطلبات حسب أسبقية وصولها.\n"
+        "للتنفيذ يكتب المالك: موافق (لأقدم طلب)\n"
+        "للإلغاء يكتب: رفض (لأقدم طلب)"
     )
     return True
 
