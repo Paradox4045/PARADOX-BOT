@@ -5814,7 +5814,7 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
     if normalized in ("نقاط سمعتي", "رصيدي", "نقاط التقييم"):
         await message.reply_text(f"⭐ رصيد سمعتك: {nexus_reputation_score(chat_id, user.id)} نقطة.")
         return True
-    if normalized in ("لوحه المجموعه", "مراقبه المجموعه", "لوحه المراقبه"):
+    if normalized in ("لوحة المجموعة", "لوحه المجموعه", "مراقبة المجموعة", "مراقبه المجموعه", "لوحة المراقبة", "لوحه المراقبه"):
         if not await is_admin(chat_id, user.id, context):
             await message.reply_text("⛔ لوحة المراقبة خاصة بالإدارة.")
         else:
