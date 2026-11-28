@@ -84,9 +84,10 @@ class DataSafetyTests(unittest.TestCase):
         ):
             first = bot.create_group_backup(-1004)
             second = bot.create_group_backup(-1004)
+            backups = bot.list_group_backups(-1004)
 
         self.assertNotEqual(first, second)
-        self.assertEqual(len(bot.list_group_backups(-1004)), 2)
+        self.assertEqual(len(backups), 2)
 
     def test_message_history_rebuild_skips_invalid_chat_ids(self):
         bot.data = {
