@@ -89,6 +89,32 @@ class CommandAndButtonAuditTests(unittest.IsolatedAsyncioTestCase):
     def test_log_permission_can_be_granted_to_telegram_admins(self):
         self.assertEqual(bot.PERMISSIONS["logs"], "سجل الإدارة")
 
+    def test_admin_unmute_command_uses_unmute_permission(self):
+        admin_commands = {
+            command: permission
+            for command, _description, permission in bot.ROLE_COMMANDS["admin"]
+        }
+        self.assertEqual(admin_commands["فك_الكتم"], "unmute")
+
+    async def test_departed_role_holders_cannot_keep_group_access(self):
+        left_member = SimpleNamespace(status="left")
+        with (
+            patch.object(bot, "get_member", new=AsyncMock(return_value=left_member)),
+            patch.object(bot, "assigned_role", return_value="owner"),
+        ):
+            self.assertFalse(await bot.is_group_owner(-100123, 123, SimpleNamespace()))
+            self.assertFalse(await bot.is_admin(-100123, 123, SimpleNamespace()))
+            self.assertFalse(await bot.has_permission(
+                -100123, 123, "manage_roles", SimpleNamespace()
+            ))
+
+    async def test_restricted_member_retains_role_only_when_still_in_group(self):
+        restricted_member = SimpleNamespace(status="restricted", is_member=True)
+        with patch.object(
+            bot, "get_member", new=AsyncMock(return_value=restricted_member)
+        ), patch.object(bot, "assigned_role", return_value="admin"):
+            self.assertTrue(await bot.is_admin(-100123, 123, SimpleNamespace()))
+
     def test_deputy_role_buttons_use_the_permission_checked_by_the_handler(self):
         deputy_commands = {
             command: permission
