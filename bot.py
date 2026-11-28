@@ -2473,12 +2473,13 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif action == "group_commands_help":
         await query.answer()
         await query.edit_message_text(
-            "⚙️ إعدادات وأوامر المجموعة — PARADOX 404\n\n"
-            "الأوامر الخاصة بمعلومات المجموعة وقوانينها وإعداداتها العامة:\n\n"
+            "⚙️ إعدادات المجموعة — PARADOX 404\n\n"
+            "أوامر قوانين المجموعة وإدارتها:\n\n"
             "📜 قوانين — عرض قوانين المجموعة\n"
-            "🗑️ مسح القوانين — للمالك أو صاحب الصلاحية\n"
-            "🔗 رابط المجموعة — عرض رابط الدعوة\n"
-            "ℹ️ معلومات المجموعة — عرض معلوماتها",
+            "✏️ تعيين القوانين — إضافة قوانين المجموعة\n"
+            "📝 تعديل القوانين — تحديث القوانين الحالية\n"
+            "🗑️ مسح القوانين — حذف القوانين المخصصة\n\n"
+            "إدارة القوانين وتعديلها من صلاحيات مالك المجموعة.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
             ]),
