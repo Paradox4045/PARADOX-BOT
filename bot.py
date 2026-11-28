@@ -10,6 +10,7 @@ import tempfile
 import shutil
 import difflib
 import unicodedata
+from datetime import timedelta
 from pathlib import Path
 from collections import defaultdict, deque
 
@@ -6861,6 +6862,150 @@ async def handle_recap_request(message, user, context):
         )
 
 
+
+
+# =========================================================
+# NEXUS OWNER COMMAND BRAIN (safe proposal -> explicit approval)
+# =========================================================
+NEXUS_OWNER_PENDING_TTL = 180
+NEXUS_OWNER_PENDING = {}
+
+def _nexus_owner_intent(text):
+    value = " ".join(normalize_game_text(text or "").split())
+    if not value:
+        return None
+    # Intent detection is deliberately narrow: ambiguous requests are not executed.
+    mute_words = ("كتم", "اسكت", "امنعه من الكتابه", "منعه من الكتابه", "لا يخلي يكتب")
+    unmute_words = ("فك الكتم", "الغاء الكتم", "رجعله الكتابه")
+    ban_words = ("احظر", "اطرده نهائيا", "باند")
+    if any(word in value for word in mute_words):
+        duration = 3600
+        match = re.search(r"(\d+)\s*(دقيقه|دقائق|ساعه|ساعات)", value)
+        if match:
+            amount = int(match.group(1))
+            duration = amount * (60 if "دقيق" in match.group(2) else 3600)
+        if duration < 60 or duration > 30 * 86400:
+            return None
+        return {"action": "mute", "duration": duration}
+    if any(word in value for word in unmute_words):
+        return {"action": "unmute"}
+    if any(word in value for word in ban_words):
+        return {"action": "ban"}
+    return None
+
+
+async def nexus_owner_command_brain(update, context):
+    message = update.effective_message
+    chat = update.effective_chat
+    user = update.effective_user
+    if (not message or not chat or not user
+            or chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP)
+            or user.is_bot or not nexus_is_enabled(chat.id)):
+        return False
+    # Only the actual Telegram group creator may create privileged requests.
+    if not await is_group_owner(chat.id, user.id, context):
+        return False
+    raw = (message.text or "").strip()
+    if not re.search(r"(?:نيكسوس|نكسوس)", normalize_game_text(raw)):
+        return False
+    intent = _nexus_owner_intent(raw)
+    if not intent:
+        return False
+    target_message = message.reply_to_message
+    target = target_message.from_user if target_message else None
+    if not target or target.is_bot or target.id == user.id:
+        await message.reply_text("حتى أحدد الشخص الصحيح، رد على رسالته واكتب طلبك لنيكسوس.")
+        return True
+    if intent["action"] == "ban":
+        action_text = "حظر العضو نهائياً"
+    elif intent["action"] == "unmute":
+        action_text = "فك تقييد العضو وإعادة صلاحية الكتابة"
+    else:
+        mins = max(1, intent["duration"] // 60)
+        action_text = f"تقييد العضو من الكتابة لمدة {mins} دقيقة"
+    key = f"{chat.id}:{message.message_id}:{user.id}"
+    NEXUS_OWNER_PENDING[key] = {
+        "chat_id": chat.id, "owner_id": user.id, "target_id": target.id,
+        "target_name": target.full_name, "action": intent["action"],
+        "duration": intent.get("duration", 0), "created": time.time(),
+        "source_message_id": message.message_id,
+    }
+    keyboard = InlineKeyboardMarkup([[
+        InlineKeyboardButton("✅ موافقة وتنفيذ", callback_data=f"nxo:yes:{message.message_id}"),
+        InlineKeyboardButton("❌ رفض", callback_data=f"nxo:no:{message.message_id}"),
+    ]])
+    await message.reply_text(
+        f"🧠 فهمت طلبك كالتالي:\n\n"
+        f"• الإجراء: {action_text}\n"
+        f"• العضو: {target.full_name} (ID: {target.id})\n\n"
+        "هل هذا هو قصدك؟ لن أنفّذ قبل موافقتك.",
+        reply_markup=keyboard,
+    )
+    return True
+
+
+async def nexus_owner_command_callback(update, context):
+    query = update.callback_query
+    user = query.from_user
+    chat = query.message.chat if query.message else None
+    if not query.data or not query.data.startswith("nxo:") or not chat:
+        return
+    parts = query.data.split(":")
+    if len(parts) != 3 or not parts[2].isdigit():
+        await query.answer("طلب غير صالح.", show_alert=True)
+        return
+    key = f"{chat.id}:{parts[2]}:{user.id}"
+    pending = NEXUS_OWNER_PENDING.get(key)
+    if not pending:
+        await query.answer("هذا الطلب انتهى أو لا يخصك.", show_alert=True)
+        return
+    if user.id != pending["owner_id"] or not await is_group_owner(chat.id, user.id, context):
+        await query.answer("الموافقة متاحة لمالك المجموعة الذي أنشأ الطلب فقط.", show_alert=True)
+        return
+    if time.time() - pending["created"] > NEXUS_OWNER_PENDING_TTL:
+        NEXUS_OWNER_PENDING.pop(key, None)
+        await query.edit_message_text("انتهت صلاحية الطلب. أعد إرساله إذا ما زلت تريده.")
+        await query.answer()
+        return
+    if parts[1] == "no":
+        NEXUS_OWNER_PENDING.pop(key, None)
+        await query.edit_message_text("🛑 تم رفض الطلب. لم أنفّذ أي إجراء.")
+        await query.answer("تم الرفض.")
+        return
+    if parts[1] != "yes":
+        await query.answer("اختيار غير صالح.", show_alert=True)
+        return
+    try:
+        bot_member = await context.bot.get_chat_member(chat.id, context.bot.id)
+        if bot_member.status not in ("administrator", "creator"):
+            raise TelegramError("Bot is not an administrator")
+        target_member = await context.bot.get_chat_member(chat.id, pending["target_id"])
+        if target_member.status in ("administrator", "creator"):
+            raise TelegramError("Target is an administrator")
+        if pending["action"] == "mute":
+            until = __import__("datetime").datetime.now(__import__("datetime").timezone.utc) + timedelta(seconds=pending["duration"])
+            await context.bot.restrict_chat_member(
+                chat_id=chat.id, user_id=pending["target_id"],
+                permissions=ChatPermissions(can_send_messages=False),
+                until_date=until, use_independent_chat_permissions=True,
+            )
+        elif pending["action"] == "unmute":
+            await unmute_member(chat.id, pending["target_id"], context)
+        elif pending["action"] == "ban":
+            await context.bot.ban_chat_member(chat.id, pending["target_id"])
+        else:
+            raise TelegramError("Unsupported action")
+    except Exception as error:
+        logger.warning("NEXUS owner action failed: %s", type(error).__name__)
+        NEXUS_OWNER_PENDING.pop(key, None)
+        await query.edit_message_text("❌ ما كدرت أنفّذ الطلب. تحقق من صلاحيات البوت وحالة العضو.")
+        await query.answer("فشل التنفيذ.")
+        return
+    NEXUS_OWNER_PENDING.pop(key, None)
+    await query.edit_message_text(f"✅ تم تنفيذ الطلب على {pending['target_name']}.")
+    await query.answer("تم التنفيذ.")
+
+
 async def moderate(update, context):
     message = update.effective_message
     chat = update.effective_chat
@@ -6875,6 +7020,8 @@ async def moderate(update, context):
         return
 
     text = message.text or message.caption or ""
+    if await nexus_owner_command_brain(update, context):
+        return
     if await handle_nexus_control(update, context):
         return
     if not nexus_is_enabled(chat.id):
@@ -7720,6 +7867,7 @@ def main():
     )
 
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CallbackQueryHandler(nexus_owner_command_callback, pattern=r"^nxo:"))
     app.add_handler(CallbackQueryHandler(game_callback, pattern=r"^game:"))
     app.add_handler(CallbackQueryHandler(menu_callback))
 
