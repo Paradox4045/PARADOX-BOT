@@ -57,3 +57,11 @@ Keep the existing eight main-menu sections exactly as they are. No new top-level
 ## Implementation status
 
 This branch adds the first operational engines and text commands for the grouped features. It is not a claim that every advanced concept is complete: deeper AI investigation, adaptive policy automation, richer contest formats, advanced personality modelling, and full ad editing controls remain follow-up engineering work. Test the branch build and Telegram behaviour before considering it production-ready.
+
+## NEXUS expansion release — newly added operational features
+
+- **Achievements:** `إنجازاتي` derives group-local badges from recorded messages, reputation points and challenge wins. `إنجازات المجموعة` is admin-only.
+- **Member appeals:** `استئناف سبب الاعتراض` records one pending appeal per member and group. Admins review with `الاستئنافات`, `قبول استئناف رقم`, or `رفض استئناف رقم`. A decision is recorded only; it never silently reverses a sanction.
+- **Group reminders:** the group owner can schedule `تذكير 2h نص التذكير`, list them with `التذكيرات`, and cancel by the existing scheduled-message cancellation command.
+- **Emergency mode:** the group owner can use `تفعيل وضع الطوارئ` / `إيقاف وضع الطوارئ`. During emergency mode, non-admin links and forwarded messages are blocked even if normal link/forward locks or general protection are disabled. Existing admin and protection-exemption bypasses remain intact.
+- All new records are stored under the current group's `chat_id`; legacy group data is retained.
