@@ -4003,6 +4003,11 @@ async def scheduled_group_worker(application):
                         try:
                             await application.bot.send_message(chat_id=chat_id, text=item.get("text", ""))
                             log_action(chat_id, None, f"إرسال رسالة مجدولة رقم {item.get('id')}")
+                            repeat_seconds = int(item.get("repeat_seconds", 0) or 0)
+                            if repeat_seconds > 0:
+                                item["due"] = now + min(repeat_seconds, 30 * 86400)
+                                info.setdefault("scheduled_messages", []).append(item)
+                                save_data()
                         except TelegramError:
                             logger.exception("Scheduled message failed for %s", chat_id)
                 if info.get("protection_report_enabled", False) and int(info.get("next_protection_report_at", 0)) <= now:
@@ -4013,6 +4018,14 @@ async def scheduled_group_worker(application):
                         log_action(chat_id, None, "إرسال تقرير الحماية اليومي")
                     except TelegramError:
                         logger.exception("Daily protection report failed for %s", chat_id)
+                if info.get("nexus_daily_report_enabled", False) and int(info.get("nexus_next_daily_report_at", 0)) <= now:
+                    info["nexus_next_daily_report_at"] = now + 86400
+                    save_data()
+                    try:
+                        await application.bot.send_message(chat_id=chat_id, text=nexus_daily_report(chat_id))
+                        log_action(chat_id, None, "إرسال التقرير اليومي الذكي")
+                    except TelegramError:
+                        logger.exception("NEXUS daily report failed for %s", chat_id)
             except Exception:
                 logger.exception("Scheduled worker failed for group %s", raw_chat_id)
         # Automatic backups are independent and scheduled per group.
@@ -5314,7 +5327,25 @@ async def monitor_group_joins(update, context):
     if joined_user.is_bot:
         return
 
-    info = chat_data(chat.id)
+    info = nexus_feature_defaults(chat_data(chat.id))
+    # Signals are review hints only: Telegram does not expose account creation dates.
+    reasons = []
+    if not joined_user.username:
+        reasons.append("لا يوجد اسم مستخدم")
+    try:
+        photos = await context.bot.get_user_profile_photos(joined_user.id, limit=1)
+        if not photos.total_count:
+            reasons.append("لا توجد صورة حساب عامة")
+    except TelegramError:
+        pass
+    risk = min(25, len(reasons) * 10)
+    if risk:
+        info["nexus_security_signals"][str(joined_user.id)] = {
+            "name": joined_user.full_name, "risk": risk, "reasons": reasons,
+            "last_seen": int(time.time()),
+        }
+        nexus_feature_event(chat.id, "security_signal", joined_user, ", ".join(reasons))
+    nexus_feature_event(chat.id, "member_join", joined_user, "انضمام جديد")
     activity_record = info.setdefault("activity", {}).setdefault(
         str(joined_user.id),
         {"name": joined_user.full_name, "username": (joined_user.username or "").lower(), "count": 0},
@@ -5339,6 +5370,7 @@ async def monitor_group_joins(update, context):
         return
 
     info["raid_last_alert"] = now
+    nexus_feature_event(chat.id, "raid_alert", None, f"{len(queue)} أعضاء خلال {window} ثانية")
     save_data()
     log_action(
         chat.id, None,
@@ -5562,6 +5594,9 @@ def nexus_award_reputation(chat_id, user, amount=1, reason="مساهمة"):
     )
     record["name"] = user.full_name
     record["messages"] = int(record.get("messages", 0)) + 1
+    profile = info["nexus_member_profiles"].setdefault(str(user.id), {"message_count": 0, "last_seen": 0})
+    profile["message_count"] = int(profile.get("message_count", 0)) + 1
+    profile["last_seen"] = int(time.time())
     # A point for each tenth message; no point farming by rapid single messages.
     if record["messages"] % 10 == 0:
         record["points"] = int(record.get("points", 0)) + max(1, int(amount))
@@ -5869,6 +5904,23 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
             "🏁 تحدي اليوم\n\nشارك برسالة مفيدة أو إجابة لعبة؛ كل 10 رسائل تمنح نقطة سمعة.\n"
             + nexus_reputation_board(chat_id, 5)
         )
+        return True
+    if normalized.startswith("اعلان متكرر "):
+        if not await is_group_owner(chat_id, user.id, context):
+            await message.reply_text("⛔ جدولة الإعلانات المتكررة خاصة بمالك المجموعة.")
+            return True
+        match = re.match(r"^/?(?:إعلان|اعلان) متكرر\\s+(\\S+)\\s+(.+)$", raw, re.I)
+        seconds = parse_duration_seconds(match.group(1)) if match else None
+        body = match.group(2).strip() if match else ""
+        if seconds is None or not body or seconds < 3600:
+            await message.reply_text("اكتب: إعلان متكرر 24h نص الإعلان (الحد الأدنى ساعة).")
+            return True
+        items = info.setdefault("scheduled_messages", [])
+        next_id = max([int(x.get("id", 0)) for x in items] or [0]) + 1
+        items.append({"id": next_id, "due": int(time.time()) + seconds, "repeat_seconds": seconds, "text": body[:3500], "created_by": user.id, "kind": "ad"})
+        save_data()
+        log_action(chat_id, user, f"جدولة إعلان متكرر رقم {next_id}")
+        await message.reply_text(f"🔁 تمت جدولة الإعلان المتكرر رقم {next_id} كل {match.group(1)}.")
         return True
     if normalized.startswith("إعلان جدولة ") or normalized.startswith("اعلان جدولة "):
         if not await is_group_owner(chat_id, user.id, context):
