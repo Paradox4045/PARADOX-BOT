@@ -825,7 +825,7 @@ async def handle_nexus_control(update, context):
         return False
 
     command = " ".join(normalize_game_text(message.text or "").split())
-    if command not in ("تفعيل نيكسوس", "تعطيل نيكسوس"):
+    if command not in ("تفعيل نيكسوس", "تفعيل البوت", "تعطيل نيكسوس"):
         return False
 
     authorized = is_bot_owner(user.id) or await is_group_owner(chat.id, user.id, context)
@@ -834,7 +834,7 @@ async def handle_nexus_control(update, context):
             await message.reply_text("⛔ هذا الأمر خاص بمالك المجموعة أو مالك البوت الأساسي.")
         return True
 
-    enabled = command == "تفعيل نيكسوس"
+    enabled = command in ("تفعيل نيكسوس", "تفعيل البوت")
     info = chat_data(chat.id)
     current = bool(info.get("nexus_enabled", True))
     if current == enabled:
@@ -1507,6 +1507,31 @@ def render_admin_logs(chat_id):
 # START AND CALLBACKS
 # =========================================================
 
+def private_start_welcome_text():
+    return (
+        "⚡ أهلاً بك في PARADOX 404\n\n"
+        "أنا NEXUS | نيكسوس 🧠\n\n"
+        "لتفعيل البوت داخل مجموعتك:\n"
+        "1️⃣ أضف نيكسوس إلى المجموعة.\n"
+        "2️⃣ امنحه صلاحيات المشرف المطلوبة.\n"
+        "3️⃣ أرسل داخل المجموعة: تفعيل البوت\n\n"
+        "وبهذا يكون نيكسوس جاهزاً لخدمتكم. 🚀"
+    )
+
+
+def private_start_seen(user_id):
+    seen_users = data.setdefault("settings", {}).setdefault("welcomed_users", [])
+    return str(user_id) in seen_users
+
+
+def mark_private_start_seen(user_id):
+    seen_users = data.setdefault("settings", {}).setdefault("welcomed_users", [])
+    user_key = str(user_id)
+    if user_key not in seen_users:
+        seen_users.append(user_key)
+        save_data()
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     user = update.effective_user
@@ -1523,20 +1548,16 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ):
             await send_subscription_gate(message)
             return
-        await message.reply_text(
-            "⚡ أهلاً بك في PARADOX 404\n\n"
-            "أنا NEXUS | نيكسوس 🧠\n"
-            "ذكاء اصطناعي صُمّم ليكون أكثر من مجرد بوت إدارة… "
-            "أنا العقل الذي يراقب، يفهم، يتفاعل، وينظّم عالم مجموعتك.\n\n"
-            "🚀 أستطيع مساعدتك في إدارة مجموعتك، حماية أعضائها، "
-            "التفاعل معهم، والإجابة عن استفساراتهم بذكاء.\n\n"
-            "لكن قبل أن نبدأ رحلتنا، هناك خطوة واحدة…\n\n"
-            "فعّل نيكسوس لتبدأ التجربة! 👁️\n\n"
-            "👇 اضغط الزر أدناه لتفعيل نيكسوس.",
-            reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("⚡ تفعيل نيكسوس", callback_data="activate_nexus")
-            ]]),
-        )
+
+        if private_start_seen(user.id):
+            await message.reply_text(
+                "🔥 PARADOX 404 — NEXUS\n\nاختار القسم:",
+                reply_markup=main_menu(user.id),
+            )
+            return
+
+        await message.reply_text(private_start_welcome_text())
+        mark_private_start_seen(user.id)
     else:
         await message.reply_text(
             "🔥 PARADOX 404 موجود لخدمتكم. "
@@ -1607,20 +1628,14 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if action == "check_subscription":
         if is_bot_owner(user.id) or await force_subscription_ok(user.id, context):
             await query.answer("تم التحقق بنجاح ✅")
-            await query.edit_message_text(
-                "⚡ أهلاً بك في PARADOX 404\n\n"
-                "أنا NEXUS | نيكسوس 🧠\n"
-                "ذكاء اصطناعي صُمّم ليكون أكثر من مجرد بوت إدارة… "
-                "أنا العقل الذي يراقب، يفهم، يتفاعل، وينظّم عالم مجموعتك.\n\n"
-                "🚀 أستطيع مساعدتك في إدارة مجموعتك، حماية أعضائها، "
-                "التفاعل معهم، والإجابة عن استفساراتهم بذكاء.\n\n"
-                "لكن قبل أن نبدأ رحلتنا، هناك خطوة واحدة…\n\n"
-                "فعّل نيكسوس لتبدأ التجربة! 👁️\n\n"
-                "👇 اضغط الزر أدناه لتفعيل نيكسوس.",
-                reply_markup=InlineKeyboardMarkup([[
-                    InlineKeyboardButton("⚡ تفعيل نيكسوس", callback_data="activate_nexus")
-                ]]),
-            )
+            if private_start_seen(user.id):
+                await query.edit_message_text(
+                    "🔥 PARADOX 404 — NEXUS\n\nاختار القسم:",
+                    reply_markup=main_menu(user.id),
+                )
+            else:
+                await query.edit_message_text(private_start_welcome_text())
+                mark_private_start_seen(user.id)
         else:
             await query.answer(
                 "اشترك بالقناة أولاً ثم أعد المحاولة.",
