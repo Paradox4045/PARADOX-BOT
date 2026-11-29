@@ -4000,7 +4000,8 @@ def _search_jamendo_audio(query):
         timeout=(8, 20),
     )
     response.raise_for_status()
-    payload = response.json()    headers = payload.get("headers", {})
+    payload = response.json()
+    headers = payload.get("headers", {})
     if headers.get("status") != "success":
         raise RuntimeError(headers.get("error_message") or "JAMENDO_API_FAILED")
 
@@ -6008,7 +6009,8 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
         return True
 
 async def monitor_group_joins(update, context):
-    """يرصد دفعات الانضمام السريعة ويبلغ المجموعة دون تنفيذ عقوبة تلقائية."""    member_update = update.chat_member
+    """يرصد دفعات الانضمام السريعة ويبلغ المجموعة دون تنفيذ عقوبة تلقائية."""
+    member_update = update.chat_member
     chat = update.effective_chat
     if not member_update or not chat:
         return
@@ -7008,7 +7010,8 @@ async def show_member_profile(message, chat_id, requester, context):
     rank = next(
         (index for index, (member_id, _) in enumerate(ordered, 1) if member_id == uid),
         None,
-    )    percentage = (count / total * 100) if total else 0.0
+    )
+    percentage = (count / total * 100) if total else 0.0
 
     role = assigned_role(chat_id, target.id)
     role_label = ROLE_INFO.get(role, ("", ""))[1] if role in ROLE_INFO else ""
@@ -8008,7 +8011,8 @@ async def send_game_win_message(message, points, context):
     """رسالة فوز موحدة لكل الألعاب، مع حذف تلقائي بعد 15 ثانية."""
     sent = await message.reply_text(
         f"🎉 مبروك! فزت وحصلت على {points} نقطة ⭐"
-    )    context.application.create_task(delete_game_win_message(sent))
+    )
+    context.application.create_task(delete_game_win_message(sent))
 
 
 def game_score(chat_id, user, points=1):
@@ -8047,7 +8051,8 @@ def finish_game(info, game_key):
     active_game_states(info).pop(game_key, None)
 
 
-async def start_game(chat_id, message, game, starter=None):    info = chat_data(chat_id)
+async def start_game(chat_id, message, game, starter=None):
+    info = chat_data(chat_id)
     states = active_game_states(info)
     # كل جولة تحصل على معرّف مستقل؛ يمكن تشغيل أكثر من نسخة من اللعبة
     # نفسها بالتوازي، وتُربط الإجابات/الأزرار برسالة الجولة المحددة.
