@@ -65,6 +65,56 @@ class NexusProviderFallbackTests(unittest.IsolatedAsyncioTestCase):
         post.assert_called_once()
 
 
+class OwnerApprovalConcurrencyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_callback_cannot_reject_request_while_execution_is_running(self):
+        now = 2_000_000
+        pending = {"created": now, "status": "executing", "action": "mute"}
+        info = {"nexus_owner_pending": {"123": pending}}
+        query = SimpleNamespace(
+            data="nxo:no:123",
+            from_user=SimpleNamespace(id=77),
+            message=SimpleNamespace(chat=SimpleNamespace(id=-1001)),
+            answer=AsyncMock(),
+            edit_message_text=AsyncMock(),
+        )
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "nexus_is_enabled", return_value=True),
+            patch.object(bot, "is_group_owner", new=AsyncMock(return_value=True)),
+            patch.object(bot.time, "time", return_value=now),
+        ):
+            await bot.nexus_owner_command_callback(
+                SimpleNamespace(callback_query=query), SimpleNamespace()
+            )
+        self.assertIn("123", info["nexus_owner_pending"])
+        query.edit_message_text.assert_not_awaited()
+        query.answer.assert_awaited_once()
+
+    async def test_text_cannot_reject_request_while_execution_is_running(self):
+        now = 2_000_000
+        pending = {
+            "created": now, "status": "executing", "action": "mute",
+            "source_message_id": 100, "proposal_message_id": 200,
+        }
+        info = {"nexus_owner_pending": {"100": pending}, "pending_delete_requests": []}
+        message = SimpleNamespace(
+            text="أرفض", reply_to_message=None, reply_text=AsyncMock()
+        )
+        chat = SimpleNamespace(id=-1001)
+        user = SimpleNamespace(id=77)
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "is_group_owner", new=AsyncMock(return_value=True)),
+            patch.object(bot.time, "time", return_value=now),
+        ):
+            handled = await bot.handle_nexus_owner_text_approval(
+                message, chat, user, SimpleNamespace(), "أرفض"
+            )
+        self.assertTrue(handled)
+        self.assertIn("100", info["nexus_owner_pending"])
+        message.reply_text.assert_awaited_once()
+
+
 class DataSafetyTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
