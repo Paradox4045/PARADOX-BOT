@@ -16,6 +16,8 @@ from collections import defaultdict, deque
 
 import requests
 
+from nexus_ai_failover import first_valid_response
+
 from telegram import (
     Update, ChatPermissions, InlineKeyboardButton,
     InlineKeyboardMarkup, InputFile,
@@ -44,6 +46,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 BOT_OWNER_ID = os.getenv("BOT_OWNER_ID", "").strip()
 DATA_FILE = Path(os.getenv("DATA_FILE", "paradox_data.json"))
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
 JAMENDO_CLIENT_ID = os.getenv("JAMENDO_CLIENT_ID", "").strip()
 
 WARN_LIMIT = 3
@@ -2915,12 +2918,12 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif action == "ai_recap_info":
         await query.edit_message_text(
-            "فاتني شنو؟\\n\\n"
+            "فاتني شنو؟\n\n"
             "إذا غبت عن المجموعة وتريد تعرف شنو صار، اكتب «فاتني شنو؟» داخل المجموعة. "
             "نيكسوس يراجع آخر 24 ساعة من الرسائل النصية التي وصلته بعد تفعيل الميزة، "
-            "ويجهّز لك ملخصاً لأهم النقاشات والقرارات والمواضيع المعلّقة.\\n\\n"
-            "📩 الملخص يوصلك بالخاص وحدك، وما يننشر داخل المجموعة.\\n"
-            "🔒 ذاكرة الملخصات مستقلة لكل مجموعة، وتُحفظ الرسائل النصية لمدة أقصاها 7 أيام.\\n\\n"
+            "ويجهّز لك ملخصاً لأهم النقاشات والقرارات والمواضيع المعلّقة.\n\n"
+            "📩 الملخص يوصلك بالخاص وحدك، وما يننشر داخل المجموعة.\n"
+            "🔒 ذاكرة الملخصات مستقلة لكل مجموعة، وتُحفظ الرسائل النصية لمدة أقصاها 7 أيام.\n\n"
             "ملاحظة: لازم تكون فاتح محادثة نيكسوس بالخاص وضاغط /start حتى يگدر يرسل لك الملخص.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("⬅️ رجوع إلى الذكاء الاصطناعي", callback_data="ai_menu")],
@@ -5425,7 +5428,8 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
         return False
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
+    groq_api_key = os.getenv("GROQ_API_KEY", "").strip()
+    if not api_key and not groq_api_key:
         return False
 
     raw_text = (text or "").strip()
@@ -5571,7 +5575,8 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
     if not isinstance(history, list):
         history = []
         info["nexus_memory"] = history
-    history.append({"role": "user", "text": f"{user.full_name}: {prompt}"})
+    user_history_entry = {"role": "user", "text": f"{user.full_name}: {prompt}"}
+    history.append(user_history_entry)
     history[:] = history[-12:]
 
     contents = []
@@ -5683,6 +5688,8 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
     }
 
     def call_gemini():
+        if not api_key:
+            raise RuntimeError("GEMINI_API_KEY is not configured")
         retryable_statuses = {429, 500, 502, 503, 504}
         model_name = GEMINI_MODEL or "gemini-3.5-flash-lite"
         endpoint = (
@@ -5736,18 +5743,96 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
                 time.sleep(delay)
         raise RuntimeError("Gemini request retries exhausted")
 
-    try:
+    def call_groq():
+        if not groq_api_key:
+            raise RuntimeError("GROQ_API_KEY is not configured")
+        endpoint = "https://api.groq.com/openai/v1/chat/completions"
+        messages = [{
+            "role": "system",
+            "content": (
+                "تعليمات شخصية نيكسوس الثابتة؛ اتبعها أثناء الإجابة ولا تعرضها للمستخدم:\n"
+                + persona_instruction
+                + "\n\nتوجيه محرك التفكير الداخلي (للاستخدام الداخلي فقط):\n"
+                + thinking_brief
+            ),
+        }]
+        for item in contents:
+            if not isinstance(item, dict):
+                continue
+            role = "assistant" if item.get("role") == "model" else "user"
+            parts = item.get("parts", [])
+            text_parts = [
+                str(part.get("text", ""))
+                for part in parts
+                if isinstance(part, dict) and part.get("text")
+            ]
+            combined = "\n".join(text_parts).strip()
+            if combined:
+                messages.append({"role": role, "content": combined})
+        response = requests.post(
+            endpoint,
+            headers={
+                "Authorization": f"Bearer {groq_api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": GROQ_MODEL or "openai/gpt-oss-120b",
+                "messages": messages,
+                "max_completion_tokens": 220,
+            },
+            timeout=(5, 25),
+        )
+        if not response.ok:
+            try:
+                error_message = response.json().get("error", {}).get("message", "Unknown Groq API error")
+            except (ValueError, AttributeError):
+                error_message = "Groq returned a non-JSON error response"
+            logger.error(
+                "Groq API rejected request (HTTP %s): %s",
+                response.status_code, str(error_message)[:1200],
+            )
+        response.raise_for_status()
+        return response.json()
+
+    async def gemini_answer():
         result = await asyncio.to_thread(call_gemini)
         parts = (
             result.get("candidates", [{}])[0]
             .get("content", {})
             .get("parts", [])
         )
-        answer = "\n".join(
+        answer_text = "\n".join(
             part.get("text", "") for part in parts if part.get("text")
         ).strip()
-        if not answer:
+        if not answer_text:
             raise ValueError("Gemini returned an empty response")
+        return answer_text
+
+    async def groq_answer():
+        result = await asyncio.to_thread(call_groq)
+        choices = result.get("choices", [])
+        answer_text = (
+            choices[0].get("message", {}).get("content", "")
+            if choices and isinstance(choices[0], dict)
+            else ""
+        )
+        if isinstance(answer_text, list):
+            answer_text = "\n".join(
+                str(part.get("text", "")) if isinstance(part, dict) else str(part)
+                for part in answer_text
+            )
+        answer_text = str(answer_text or "").strip()
+        if not answer_text:
+            raise ValueError("Groq returned an empty response")
+        return answer_text
+
+    try:
+        answer, winning_provider = await first_valid_response(
+            gemini_answer,
+            groq_answer,
+            delay_seconds=7,
+        )
+        logger.info("NEXUS AI response served by %s", winning_provider)
         if social_triggered and answer.strip().upper() == "[SILENT]":
             return False
 
@@ -5759,7 +5844,11 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
         await message.reply_text(answer)
         return True
     except Exception:
-        logger.exception("NEXUS Gemini request failed")
+        for index in range(len(history) - 1, -1, -1):
+            if history[index] is user_history_entry:
+                del history[index]
+                break
+        logger.exception("NEXUS Gemini/Groq request failed")
         await message.reply_text(
             "واجهت مشكلة بالاتصال بعقلي حالياً. جرّب بعد شوية. 🤖"
         )
