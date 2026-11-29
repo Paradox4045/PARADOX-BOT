@@ -7302,9 +7302,8 @@ async def nexus_owner_command_brain(update, context):
 
     intent = await _nexus_owner_ai_plan(message, chat.id, raw)
     if not intent:
-        intent = _nexus_owner_intent(raw)
-    if not intent:
-        # Not a recognized administrative request: let NEXUS's normal conversational AI handle it.
+        # Fail closed: a keyword-only fallback can mistake a question for an action.
+        logger.info("NEXUS admin intent unavailable; refusing to guess an action")
         return False
     if intent.get("action") == "none":
         clarification = str(intent.get("clarification", "")).strip()
@@ -7462,6 +7461,12 @@ async def nexus_owner_command_callback(update, context):
     if parts[1] != "yes":
         await query.answer("اختيار غير صالح.", show_alert=True)
         return
+    if pending.get("status") == "executing":
+        await query.answer("هذا الطلب قيد المعالجة بالفعل.", show_alert=True)
+        return
+    pending["status"] = "executing"
+    pending["execution_started"] = int(time.time())
+    save_data()
     try:
         action = pending["action"]
         if action in ("mute", "unmute", "ban"):
@@ -7550,6 +7555,12 @@ async def handle_nexus_owner_text_approval(message, chat, user, context, text):
         await message.reply_text("🛑 تم رفض الطلب. ما نفّذت أي إجراء.")
         return True
 
+    if pending.get("status") == "executing":
+        await message.reply_text("⏳ هذا الطلب قيد المعالجة بالفعل، ما راح أكرره.")
+        return True
+    pending["status"] = "executing"
+    pending["execution_started"] = int(time.time())
+    save_data()
     try:
         action = pending["action"]
         if action in ("mute", "unmute", "ban"):
