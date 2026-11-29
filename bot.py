@@ -629,6 +629,7 @@ def is_bot_owner(user_id):
 def log_action(chat_id, actor, action, target=None):
     info = chat_data(chat_id)
     info["logs"].append({
+        "log_id": str(time.time_ns()),
         "time": int(time.time()),
         "actor": actor.full_name if actor else "النظام",
         "actor_id": actor.id if actor else 0,
@@ -6462,12 +6463,31 @@ async def nexus_undo_last_action(message, chat_id, user, context):
         await message.reply_text("⛔ التراجع عن الإجراءات يحتاج صلاحية إدارة.")
         return
     info = nexus_feature_defaults(chat_data(chat_id))
+    undo_stack = info.setdefault("nexus_undo_stack", [])
+    undone_log_ids = {
+        str(item.get("source_log_id"))
+        for item in undo_stack
+        if item.get("source_log_id")
+    }
+    legacy_undone = {
+        (str(item.get("source_action", "")), int(item.get("target_id", 0)))
+        for item in undo_stack
+        if not item.get("source_log_id")
+    }
     candidate = next(
         (item for item in reversed(info.get("logs", []))
-         if int(item.get("target_id", 0)) and any(
+         if int(item.get("target_id", 0))
+         and str(item.get("log_id", "")) not in undone_log_ids
+         and not (
+             not item.get("log_id")
+             and (str(item.get("action", "")), int(item.get("target_id", 0))) in legacy_undone
+         )
+         and any(
              token in str(item.get("action", "")).lower()
              for token in ("إنذار", "انذار", "كتم", "حظر")
-         )),
+         )
+         and not str(item.get("action", "")).startswith("تراجع عن إجراء:")
+        ),
         None,
     )
     if not candidate:
@@ -6497,10 +6517,12 @@ async def nexus_undo_last_action(message, chat_id, user, context):
     except TelegramError:
         await message.reply_text("❌ تيليگرام رفض التراجع. تحقق من صلاحيات البوت وحالة العضو.")
         return
-    info.setdefault("nexus_undo_stack", []).append({
+    undo_stack.append({
         "time": int(time.time()), "action": result, "target_id": target_id,
-        "source_action": action, "actor_id": int(user.id),
+        "source_action": action, "source_log_id": candidate.get("log_id"),
+        "actor_id": int(user.id),
     })
+    info["nexus_undo_stack"] = undo_stack[-100:]
     log_action(chat_id, user, f"تراجع عن إجراء: {result}")
     save_data()
     await message.reply_text(f"↩️ تم تنفيذ التراجع: {result} للعضو ID {target_id}.")
