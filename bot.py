@@ -661,7 +661,7 @@ def chat_data(chat_id):
         warning_limit = int(info.get("warning_limit", WARN_LIMIT))
     except (TypeError, ValueError):
         warning_limit = WARN_LIMIT
-    info["warning_limit"] = min(max(warning_limit, 1), 100)
+    info["warning_limit"] = max(warning_limit, 1)
     if not info.get("warning_limit_version"):
         if info["warning_limit"] == 4:
             info["warning_limit"] = WARN_LIMIT
@@ -6533,7 +6533,10 @@ def nexus_feature_defaults(info):
     }
     for key, default in mapping_defaults.items():
         if not isinstance(info.get(key), dict):
-            info[key] = dict(default)
+            info[key] = (
+                {"daily": {}, "weekly": {}}
+                if key == "nexus_challenges" else dict(default)
+            )
     for key, default in list_defaults.items():
         if not isinstance(info.get(key), list):
             info[key] = list(default)
