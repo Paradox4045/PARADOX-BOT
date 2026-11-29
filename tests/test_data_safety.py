@@ -16,6 +16,30 @@ os.environ.setdefault("BOT_OWNER_ID", "123456789")
 import bot
 
 
+class TemporaryModerationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_expired_temporary_mute_restores_saved_permissions(self):
+        info = {
+            "muted": {"42": {"temporary": True, "until": 99, "name": "Member"}},
+            "banned": {},
+            "restriction_restore": {"42": {"permissions": {"can_send_messages": False}}},
+        }
+        fake_bot = SimpleNamespace(
+            get_chat_member=AsyncMock(return_value=SimpleNamespace(status="member"))
+        )
+        context = SimpleNamespace(bot=fake_bot)
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "unmute_member", new=AsyncMock()) as unmute,
+            patch.object(bot, "save_data") as save,
+            patch.object(bot, "log_action"),
+        ):
+            changed = await bot.expire_temporary_moderation(-1001, 100, context)
+        self.assertTrue(changed)
+        unmute.assert_awaited_once_with(-1001, 42, context)
+        self.assertNotIn("42", info["muted"])
+        save.assert_called_once()
+
+
 class DataSafetyTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
