@@ -210,6 +210,15 @@ class DataSafetyTests(unittest.TestCase):
         self.assertEqual(info["pending_delete_requests"][0]["status"], "pending")
         self.assertNotIn("processing_started_at", info["pending_delete_requests"][0])
 
+    def test_undo_ignores_actions_that_are_already_reversals(self):
+        self.assertTrue(bot.is_reversible_sanction_action("كتم تلقائي بعد الإنذارات"))
+        self.assertTrue(bot.is_reversible_sanction_action("حظر"))
+        self.assertTrue(bot.is_reversible_sanction_action("إنذار: رابط"))
+        self.assertFalse(bot.is_reversible_sanction_action("فك الكتم"))
+        self.assertFalse(bot.is_reversible_sanction_action("فك الحظر"))
+        self.assertFalse(bot.is_reversible_sanction_action("إزالة إنذار"))
+        self.assertFalse(bot.is_reversible_sanction_action("تراجع عن إجراء: فك كتم"))
+
     def test_role_hierarchy_rejects_equal_or_higher_assignments(self):
         self.assertFalse(bot.role_assignment_allowed("supervisor", None, "supervisor"))
         self.assertFalse(bot.role_assignment_allowed("supervisor", None, "admin"))
