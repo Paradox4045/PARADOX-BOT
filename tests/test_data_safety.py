@@ -183,6 +183,30 @@ class DataSafetyTests(unittest.TestCase):
         self.assertTrue(info["bot_paused"])
         message.reply_text.assert_awaited_once()
 
+    def test_recap_history_cleanup_enforces_seven_day_retention(self):
+        now = 2_000_000
+        bot.data = {
+            "chats": {
+                "-1001": {
+                    "recap_history": [
+                        {"date": now - 8 * 86400, "text": "expired"},
+                        {"date": now - 6 * 86400, "text": "retained"},
+                        {"date": "invalid", "text": "invalid"},
+                    ]
+                }
+            },
+            "bot_groups": {},
+            "settings": {},
+        }
+        with patch.object(bot, "save_data") as save:
+            changed = bot.cleanup_expired_recap_history(now)
+        self.assertTrue(changed)
+        self.assertEqual(
+            bot.data["chats"]["-1001"]["recap_history"],
+            [{"date": now - 6 * 86400, "text": "retained"}],
+        )
+        save.assert_called_once()
+
     def test_daily_report_counts_only_messages_from_last_24_hours(self):
         now = 2_000_000
         info = {
