@@ -3722,9 +3722,8 @@ async def admin_action(update, context, action):
                 can_send_other_messages=False,
                 can_add_web_page_previews=False,
             )
-            await context.bot.restrict_chat_member(
-                chat.id, target.id, permissions=permissions,
-                use_independent_chat_permissions=True,
+            await restrict_member_safely(
+                chat.id, target.id, permissions, context
             )
             chat_data(chat.id)["restricted"][str(target.id)] = {
                 "name": target.full_name
@@ -4392,9 +4391,9 @@ async def handle_extra_group_features(message, chat_id, user, key, context):
                 await context.bot.ban_chat_member(chat_id, target.id, until_date=until)
                 info["banned"][str(target.id)] = {"name": target.full_name, "until": until, "temporary": True}
             else:
-                await context.bot.restrict_chat_member(
-                    chat_id, target.id, permissions=ChatPermissions(can_send_messages=False),
-                    until_date=until, use_independent_chat_permissions=True,
+                await restrict_member_safely(
+                    chat_id, target.id, ChatPermissions(can_send_messages=False),
+                    context, until_date=until,
                 )
                 info["muted"][str(target.id)] = {"name": target.full_name, "until": until, "temporary": True}
             save_data()
@@ -7540,10 +7539,10 @@ async def nexus_owner_command_callback(update, context):
                 raise TelegramError("Target is not eligible")
             if action == "mute":
                 until = __import__("datetime").datetime.now(__import__("datetime").timezone.utc) + timedelta(seconds=int(pending["duration"]))
-                await context.bot.restrict_chat_member(
-                    chat_id=chat.id, user_id=int(pending["target_id"]),
-                    permissions=ChatPermissions(can_send_messages=False),
-                    until_date=until, use_independent_chat_permissions=True,
+                await restrict_member_safely(
+                    chat.id, int(pending["target_id"]),
+                    ChatPermissions(can_send_messages=False), context,
+                    until_date=until,
                 )
             elif action == "unmute":
                 await unmute_member(chat.id, int(pending["target_id"]), context)
@@ -7634,10 +7633,10 @@ async def handle_nexus_owner_text_approval(message, chat, user, context, text):
                 raise TelegramError("Target is not eligible")
             if action == "mute":
                 until = __import__("datetime").datetime.now(__import__("datetime").timezone.utc) + timedelta(seconds=int(pending["duration"]))
-                await context.bot.restrict_chat_member(
-                    chat_id=chat.id, user_id=int(pending["target_id"]),
-                    permissions=ChatPermissions(can_send_messages=False),
-                    until_date=until, use_independent_chat_permissions=True,
+                await restrict_member_safely(
+                    chat.id, int(pending["target_id"]),
+                    ChatPermissions(can_send_messages=False), context,
+                    until_date=until,
                 )
             elif action == "unmute":
                 await unmute_member(chat.id, int(pending["target_id"]), context)
