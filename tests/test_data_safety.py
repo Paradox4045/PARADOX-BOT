@@ -133,6 +133,56 @@ class DataSafetyTests(unittest.TestCase):
         self.assertIsNone(bot.bot_pause_command("تفعيل نيكسوس"))
         self.assertIsNone(bot.bot_pause_command("تشغيل الذكاء"))
 
+    def test_paused_group_blocks_regular_messages(self):
+        info = {"bot_paused": True}
+        message = SimpleNamespace(text="مرحبا", reply_text=AsyncMock())
+        chat = SimpleNamespace(id=-1001)
+        user = SimpleNamespace(id=42)
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "has_permission", new=AsyncMock(return_value=True)),
+        ):
+            blocked = asyncio.run(bot.handle_bot_pause_control(
+                message, chat, user, SimpleNamespace()
+            ))
+        self.assertTrue(blocked)
+        message.reply_text.assert_not_awaited()
+        self.assertTrue(info["bot_paused"])
+
+    def test_only_authorized_start_resumes_paused_group(self):
+        info = {"bot_paused": True}
+        message = SimpleNamespace(text="تشغيل البوت", reply_text=AsyncMock())
+        chat = SimpleNamespace(id=-1001)
+        user = SimpleNamespace(id=42)
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "has_permission", new=AsyncMock(return_value=True)),
+            patch.object(bot, "save_data"),
+            patch.object(bot, "log_action"),
+        ):
+            blocked = asyncio.run(bot.handle_bot_pause_control(
+                message, chat, user, SimpleNamespace()
+            ))
+        self.assertTrue(blocked)
+        self.assertFalse(info["bot_paused"])
+        message.reply_text.assert_awaited_once()
+
+    def test_unauthorized_user_cannot_resume_paused_group(self):
+        info = {"bot_paused": True}
+        message = SimpleNamespace(text="تشغيل البوت", reply_text=AsyncMock())
+        chat = SimpleNamespace(id=-1001)
+        user = SimpleNamespace(id=42)
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "has_permission", new=AsyncMock(return_value=False)),
+        ):
+            blocked = asyncio.run(bot.handle_bot_pause_control(
+                message, chat, user, SimpleNamespace()
+            ))
+        self.assertTrue(blocked)
+        self.assertTrue(info["bot_paused"])
+        message.reply_text.assert_awaited_once()
+
     def test_profile_command_accepts_only_exact_approved_forms(self):
         self.assertEqual(bot.exact_profile_command("ا"), "ا")
         self.assertEqual(bot.exact_profile_command("ايدي"), "ايدي")
