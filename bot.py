@@ -4678,7 +4678,7 @@ async def expire_temporary_moderation(chat_id, now, context):
             continue
         info["muted"].pop(str(user_id), None)
         changed = True
-        log_action(chat_id, None, "انتهاء الكتم المؤقت", SimpleNamespace(id=user_id, full_name=record.get("name", "")))
+        log_action(chat_id, None, f"انتهاء الكتم المؤقت عن {record.get('name', user_id)}")
 
     for raw_user_id, record in list(info.get("banned", {}).items()):
         if not isinstance(record, dict) or not record.get("temporary"):
@@ -4699,7 +4699,7 @@ async def expire_temporary_moderation(chat_id, now, context):
             continue
         info["banned"].pop(str(user_id), None)
         changed = True
-        log_action(chat_id, None, "انتهاء الحظر المؤقت", SimpleNamespace(id=user_id, full_name=record.get("name", "")))
+        log_action(chat_id, None, f"انتهاء الحظر المؤقت عن {record.get('name', user_id)}")
 
     if changed:
         save_data()
