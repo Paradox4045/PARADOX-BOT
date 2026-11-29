@@ -14,7 +14,7 @@ async def _cancel_and_wait(tasks):
 async def first_valid_response(
     primary_call,
     backup_call=None,
-    *additional_backup_calls,
+    *extra_args,
     delay_seconds=7,
 ):
     """Return the first valid answer from an extensible provider chain.
@@ -27,6 +27,14 @@ async def first_valid_response(
     Provider callables must only perform network requests and return answer text.
     They must never send Telegram messages or mutate conversation memory.
     """
+    # Older call sites pass delay_seconds as the third positional argument.
+    # New call sites may pass additional backup callables in that position.
+    if extra_args and not callable(extra_args[0]):
+        delay_seconds = extra_args[0]
+        additional_backup_calls = extra_args[1:]
+    else:
+        additional_backup_calls = extra_args
+
     providers = [("primary", primary_call)]
     if backup_call is not None:
         providers.append(("backup", backup_call))
