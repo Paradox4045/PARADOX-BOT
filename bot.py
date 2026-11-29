@@ -756,10 +756,32 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
     info["pending_delete_request"] = None
     pending = pending_requests[0] if pending_requests else None
 
-    # موافقة/رفض المالك يعالج أقدم طلب أولاً، وتبقى بقية الطلبات بانتظار دورها.
-    if normalized in ("موافق", "رفض"):
+    # الموافقة النصية لا تُطبّق إلا على طلب واضح ومن مالك المجموعة الحالية.
+    decision = decision_for_text(text)
+    if decision:
         if not pending:
             return False
+        command_pending = _nexus_owner_pending_map(chat_id)
+        reply_to_id = (
+            message.reply_to_message.message_id
+            if message.reply_to_message else None
+        )
+        if command_pending:
+            if reply_to_id is None:
+                await message.reply_text(
+                    "⏳ يوجد طلب إداري آخر معلّق. رد على رسالة الطلب الذي تقصده بكلمة «موافق» أو «أرفض»."
+                )
+                return True
+            command_match = select_pending(command_pending, reply_to_id)
+            if command_match:
+                return False
+        if reply_to_id is not None:
+            matching_delete = (
+                str(pending.get("approval_message_id", "")) == str(reply_to_id)
+                or str(pending.get("source_message_id", "")) == str(reply_to_id)
+            )
+            if not matching_delete:
+                return False
         if not await is_group_owner(chat_id, user.id, context):
             await message.reply_text("⛔ الموافقة أو الرفض على طلب الحذف من صلاحية مالك هذه المجموعة فقط.")
             return True
@@ -768,7 +790,7 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
             await message.reply_text("⏳ طلب الحذف قيد المعالجة بالفعل.")
             return True
 
-        if normalized == "رفض":
+        if decision == "reject":
             pending_requests.pop(0)
             save_data()
             await message.reply_text("🛑 تم رفض أقدم طلب حذف وإلغاؤه. ما حذفت أي رسالة.")
@@ -898,6 +920,7 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
         "target_name": str(target_name)[:120],
         "requested_by": int(user.id),
         "requested_by_name": str(user.full_name)[:120],
+        "source_message_id": int(message.message_id),
         "message_ids": message_ids,
         "created_at": int(now),
     }
@@ -932,16 +955,18 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
         if owner_user and owner_user.username
         else "مالك المجموعة (لا يوجد username ظاهر)"
     )
-    await message.reply_text(
+    sent = await message.reply_text(
         "📝 وصل طلب حذف الرسائل.\n"
         f"🔔 {owner_tag}\n"
         f"👤 العضو: {target_name}\n"
         f"📨 عدد الرسائل المحددة: {len(message_ids)}\n"
         f"🔐 بانتظار موافقة مالك المجموعة (ترتيب الطلب: {len(pending_requests)}).\n"
         "تُعالج الطلبات حسب أسبقية وصولها.\n"
-        "للتنفيذ يكتب المالك: موافق (لأقدم طلب)\n"
-        "للإلغاء يكتب: رفض (لأقدم طلب)"
+        "للتنفيذ يكتب المالك: موافق\n"
+        "للإلغاء يكتب: أرفض"
     )
+    new_request["approval_message_id"] = int(sent.message_id)
+    save_data()
     return True
 
 
@@ -7433,13 +7458,24 @@ async def handle_nexus_owner_text_approval(message, chat, user, context, text):
         message.reply_to_message.message_id
         if message.reply_to_message else None
     )
-    selected = select_pending(pending_map, reply_to_id)
-    if not selected:
-        await message.reply_text(
-            "⏳ عندي أكثر من طلب معلّق أو ما حددت الطلب المقصود. "
-            "رد على رسالة تفاصيل الطلب بكلمة «موافق» أو «أرفض»."
-        )
-        return True
+    delete_requests = chat_data(chat.id).get("pending_delete_requests", [])
+    if reply_to_id is not None:
+        selected = select_pending(pending_map, reply_to_id)
+        if not selected:
+            # Let the separate group-deletion approval handler match its own prompt.
+            return False
+    else:
+        if delete_requests:
+            await message.reply_text(
+                "⏳ يوجد طلب حذف وطلب إداري معلّقان. رد على رسالة الطلب المقصود بكلمة «موافق» أو «أرفض»."
+            )
+            return True
+        selected = select_pending(pending_map)
+        if not selected:
+            await message.reply_text(
+                "⏳ عندي أكثر من طلب إداري معلّق. رد على رسالة تفاصيل الطلب بكلمة «موافق» أو «أرفض»."
+            )
+            return True
 
     request_key, pending = selected
     if decision == "reject":
@@ -7549,7 +7585,7 @@ async def moderate(update, context):
                 return
 
 
-    # معالجة طلبات الحذف وموافقة مالك البوت قبل أوامر المجموعة والذكاء الاصطناعي.
+    # معالجة طلبات الحذف وموافقات مالك المجموعة قبل أوامر المجموعة والذكاء الاصطناعي.
     if await handle_nexus_delete_request(message, chat.id, user, context, text):
         return
 
