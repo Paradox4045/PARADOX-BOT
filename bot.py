@@ -4477,22 +4477,43 @@ async def scheduled_group_worker(application):
                 if not nexus_is_enabled(chat_id):
                     continue
                 info = chat_data(chat_id)
-                due = [item for item in info.get("scheduled_messages", []) if int(item.get("due", now + 1)) <= now]
-                if due:
-                    due_ids = {int(item.get("id", -1)) for item in due}
-                    info["scheduled_messages"] = [item for item in info.get("scheduled_messages", []) if int(item.get("id", -2)) not in due_ids]
+                due = [
+                    item for item in list(info.get("scheduled_messages", []))
+                    if int(item.get("due", now + 1)) <= now
+                ]
+                for item in due:
+                    item_id = int(item.get("id", -1))
+                    try:
+                        await application.bot.send_message(
+                            chat_id=chat_id, text=item.get("text", "")
+                        )
+                    except TelegramError:
+                        logger.exception("Scheduled message failed for %s", chat_id)
+                        # لا نحذف الرسالة عند فشل الإرسال؛ أعد المحاولة بتدرج زمني.
+                        item["retry_count"] = int(item.get("retry_count", 0)) + 1
+                        if item["retry_count"] <= 5:
+                            item["due"] = now + min(60 * (2 ** (item["retry_count"] - 1)), 1800)
+                        else:
+                            info["scheduled_messages"] = [
+                                queued for queued in info.get("scheduled_messages", [])
+                                if int(queued.get("id", -2)) != item_id
+                            ]
+                            log_action(chat_id, None, f"فشل نهائي في إرسال الرسالة المجدولة رقم {item_id}")
+                        save_data()
+                        continue
+
+                    # تزال الرسالة من الطابور بعد نجاح Telegram فقط.
+                    info["scheduled_messages"] = [
+                        queued for queued in info.get("scheduled_messages", [])
+                        if int(queued.get("id", -2)) != item_id
+                    ]
+                    log_action(chat_id, None, f"إرسال رسالة مجدولة رقم {item_id}")
+                    repeat_seconds = int(item.get("repeat_seconds", 0) or 0)
+                    if repeat_seconds > 0:
+                        item["due"] = now + min(repeat_seconds, 30 * 86400)
+                        item.pop("retry_count", None)
+                        info.setdefault("scheduled_messages", []).append(item)
                     save_data()
-                    for item in due:
-                        try:
-                            await application.bot.send_message(chat_id=chat_id, text=item.get("text", ""))
-                            log_action(chat_id, None, f"إرسال رسالة مجدولة رقم {item.get('id')}")
-                            repeat_seconds = int(item.get("repeat_seconds", 0) or 0)
-                            if repeat_seconds > 0:
-                                item["due"] = now + min(repeat_seconds, 30 * 86400)
-                                info.setdefault("scheduled_messages", []).append(item)
-                                save_data()
-                        except TelegramError:
-                            logger.exception("Scheduled message failed for %s", chat_id)
                 if info.get("protection_report_enabled", False) and int(info.get("next_protection_report_at", 0)) <= now:
                     info["next_protection_report_at"] = now + 86400
                     save_data()
