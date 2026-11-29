@@ -7891,6 +7891,9 @@ async def nexus_owner_command_callback(update, context):
         await query.edit_message_text("انتهت صلاحية الطلب. أعد إرساله إذا ما زلت تريده.")
         await query.answer()
         return
+    if pending.get("status") == "executing":
+        await query.answer("هذا الطلب قيد المعالجة بالفعل.", show_alert=True)
+        return
     if parts[1] == "no":
         pending_map.pop(parts[2], None)
         save_data()
@@ -7907,9 +7910,6 @@ async def nexus_owner_command_callback(update, context):
         return
     if parts[1] != "yes":
         await query.answer("اختيار غير صالح.", show_alert=True)
-        return
-    if pending.get("status") == "executing":
-        await query.answer("هذا الطلب قيد المعالجة بالفعل.", show_alert=True)
         return
     pending["status"] = "executing"
     pending["execution_started"] = int(time.time())
@@ -7996,15 +7996,15 @@ async def handle_nexus_owner_text_approval(message, chat, user, context, text):
             return True
 
     request_key, pending = selected
+    if pending.get("status") == "executing":
+        await message.reply_text("⏳ هذا الطلب قيد المعالجة بالفعل، ما راح أغيّر قراره أثناء التنفيذ.")
+        return True
     if decision == "reject":
         pending_map.pop(request_key, None)
         save_data()
         await message.reply_text("🛑 تم رفض الطلب. ما نفّذت أي إجراء.")
         return True
 
-    if pending.get("status") == "executing":
-        await message.reply_text("⏳ هذا الطلب قيد المعالجة بالفعل، ما راح أكرره.")
-        return True
     pending["status"] = "executing"
     pending["execution_started"] = int(time.time())
     save_data()
