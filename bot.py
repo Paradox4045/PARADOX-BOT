@@ -1134,6 +1134,51 @@ def normal_permissions():
     )
 
 
+RESTRICTED_PERMISSION_FIELDS = (
+    "can_send_messages", "can_send_audios", "can_send_documents",
+    "can_send_photos", "can_send_videos", "can_send_video_notes",
+    "can_send_voice_notes", "can_send_polls", "can_send_other_messages",
+    "can_add_web_page_previews",
+)
+
+
+async def restrict_member_safely(chat_id, user_id, permissions, context, until_date=None):
+    """يحفظ التقييد الفردي السابق قبل تطبيق كتم/تقييد نيكسوس."""
+    info = chat_data(chat_id)
+    restore_map = info.setdefault("restriction_restore", {})
+    key = str(user_id)
+    created_snapshot = key not in restore_map
+    if created_snapshot:
+        member = await context.bot.get_chat_member(chat_id, user_id)
+        if getattr(member, "status", None) == "restricted":
+            previous_permissions = {
+                field: getattr(member, field, None)
+                for field in RESTRICTED_PERMISSION_FIELDS
+            }
+            previous_until = getattr(member, "until_date", None)
+            restore_map[key] = {
+                "permissions": previous_permissions,
+                "until_date": int(previous_until.timestamp()) if previous_until else None,
+            }
+        else:
+            restore_map[key] = None
+        save_data()
+
+    try:
+        await context.bot.restrict_chat_member(
+            chat_id=chat_id,
+            user_id=user_id,
+            permissions=permissions,
+            until_date=until_date,
+            use_independent_chat_permissions=True,
+        )
+    except Exception:
+        if created_snapshot:
+            restore_map.pop(key, None)
+            save_data()
+        raise
+
+
 async def mute_member(chat_id, user_id, context):
     permissions = ChatPermissions(
         can_send_messages=False,
@@ -1147,22 +1192,39 @@ async def mute_member(chat_id, user_id, context):
         can_send_other_messages=False,
         can_add_web_page_previews=False,
     )
-    await context.bot.restrict_chat_member(
-        chat_id=chat_id,
-        user_id=user_id,
-        permissions=permissions,
-        use_independent_chat_permissions=True,
-    )
+    await restrict_member_safely(chat_id, user_id, permissions, context)
 
 
 async def unmute_member(chat_id, user_id, context):
     chat = await context.bot.get_chat(chat_id)
+    info = chat_data(chat_id)
+    restore_map = info.setdefault("restriction_restore", {})
+    key = str(user_id)
+    restore_record = restore_map.get(key)
+    restore_until = None
+
+    if isinstance(restore_record, dict):
+        permissions = ChatPermissions(**restore_record.get("permissions", {}))
+        until_timestamp = restore_record.get("until_date")
+        if until_timestamp and int(until_timestamp) > int(time.time()):
+            restore_until = __import__("datetime").datetime.fromtimestamp(
+                int(until_timestamp), __import__("datetime").timezone.utc
+            )
+        elif until_timestamp:
+            permissions = chat.permissions or normal_permissions()
+    else:
+        # None means the member had no individual restriction before NEXUS.
+        permissions = chat.permissions or normal_permissions()
+
     await context.bot.restrict_chat_member(
         chat_id=chat_id,
         user_id=user_id,
-        permissions=chat.permissions or normal_permissions(),
+        permissions=permissions,
+        until_date=restore_until,
         use_independent_chat_permissions=True,
     )
+    restore_map.pop(key, None)
+    save_data()
 
 
 # =========================================================
