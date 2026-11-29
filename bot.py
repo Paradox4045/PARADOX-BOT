@@ -2957,10 +2957,20 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not await has_permission(chat_id, user.id, "protection", context):
             await query.answer("ما عندك صلاحية تعديل الحماية.", show_alert=True)
             return
+        info = chat_data(chat_id)
+        if lock_name == "bots":
+            info["bot_join_monitor"] = not bool(info.get("bot_join_monitor", True))
+            save_data()
+            log_action(chat_id, user, "تغيير مراقبة دخول البوتات")
+            await query.answer("تم تحديث مراقبة دخول البوتات.")
+            await query.edit_message_text(
+                protection_text(chat_id),
+                reply_markup=protection_keyboard(chat_id),
+            )
+            return
         if lock_name not in LOCK_TYPES:
             await query.answer("نوع حماية غير معروف.", show_alert=True)
             return
-        info = chat_data(chat_id)
         info["locks"][lock_name] = not bool(info["locks"].get(lock_name, False))
         save_data()
         log_action(chat_id, user, f"تغيير حماية: {LOCK_TYPES[lock_name]}")
