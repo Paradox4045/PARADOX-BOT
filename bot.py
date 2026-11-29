@@ -9126,21 +9126,15 @@ def log_data_storage_location():
         logger.info("Persistent PARADOX data file is inside Railway volume: %s", data_path)
 
 
-def main():
-    if not BOT_TOKEN:
-        raise RuntimeError(
-            "BOT_TOKEN غير موجود في متغيرات Railway."
-        )
-    if not BOT_OWNER_ID or not BOT_OWNER_ID.isdigit():
-        raise RuntimeError(
-            "أضف BOT_OWNER_ID في Railway Variables، "
-            "وهو رقم حساب مالك البوت الأساسي."
-        )
+def build_application(token=None):
+    """Build and register the complete Telegram application without polling."""
+    configured_token = str(token or BOT_TOKEN or "").strip()
+    if not configured_token:
+        raise RuntimeError("BOT_TOKEN is required to build the Telegram application.")
 
-    log_data_storage_location()
     app = (
         Application.builder()
-        .token(BOT_TOKEN)
+        .token(configured_token)
         .post_init(start_background_tasks)
         .post_stop(stop_background_tasks)
         .build()
@@ -9155,7 +9149,6 @@ def main():
         filters.ChatType.PRIVATE & filters.TEXT & ~filters.COMMAND,
         private_settings_text,
     ))
-
     app.add_handler(MessageHandler(
         filters.ChatType.PRIVATE & filters.Document.ALL,
         import_data_backup,
@@ -9174,12 +9167,10 @@ def main():
         monitor_group_joins,
         ChatMemberHandler.CHAT_MEMBER,
     ))
-
     app.add_handler(MessageHandler(
         filters.ChatType.GROUPS & filters.StatusUpdate.NEW_CHAT_MEMBERS,
         welcome_new_members,
     ))
-
     app.add_handler(MessageHandler(
         filters.ChatType.GROUPS & (
             filters.TEXT
@@ -9196,9 +9187,23 @@ def main():
         ),
         moderate,
     ))
-
     app.add_error_handler(error_handler)
+    return app
 
+
+def main():
+    if not BOT_TOKEN:
+        raise RuntimeError(
+            "BOT_TOKEN غير موجود في متغيرات Railway."
+        )
+    if not BOT_OWNER_ID or not BOT_OWNER_ID.isdigit():
+        raise RuntimeError(
+            "أضف BOT_OWNER_ID في Railway Variables، "
+            "وهو رقم حساب مالك البوت الأساسي."
+        )
+
+    log_data_storage_location()
+    app = build_application(BOT_TOKEN)
     logger.info("PARADOX 404 is starting...")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
