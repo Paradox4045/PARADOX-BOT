@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 import unittest
+from collections import deque
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -122,6 +123,51 @@ class DataSafetyTests(unittest.TestCase):
         self.root = Path(self.temp_dir.name)
         self.original_data = bot.data
         self.addCleanup(setattr, bot, "data", self.original_data)
+
+    def test_group_restore_rebuilds_only_target_history_and_clears_its_trackers(self):
+        target = "-1001"
+        other = "-1002"
+        bot.data = {
+            "chats": {
+                target: {"message_history": [{"id": 11, "date": 3}], "role_permissions_version": 2},
+                other: {"message_history": [{"id": 22, "date": 4}], "role_permissions_version": 2},
+            },
+            "bot_groups": {},
+            "settings": {},
+        }
+        bot.group_message_history.clear()
+        bot.group_message_history[-1001] = deque([{"id": 1, "date": 1}])
+        bot.group_message_history[-1002] = deque([{"id": 2, "date": 2}])
+        bot.spam_tracker.clear()
+        bot.duplicate_tracker.clear()
+        bot.raid_join_tracker.clear()
+        bot.spam_tracker[(-1001, 7)].append(1)
+        bot.spam_tracker[(-1002, 8)].append(2)
+        bot.duplicate_tracker[(-1001, 7)].append(1)
+        bot.duplicate_tracker[(-1002, 8)].append(2)
+        bot.raid_join_tracker[-1001].append(1)
+        bot.raid_join_tracker[-1002].append(2)
+
+        backup = self.root / "group-backup.json"
+        backup.write_text(json.dumps({
+            "format": "PARADOX_GROUP_BACKUP_V1",
+            "chat_id": target,
+            "group": {
+                "message_history": [{"id": 33, "date": 5}],
+                "role_permissions_version": 2,
+            },
+        }), encoding="utf-8")
+        with patch.object(bot, "save_data"):
+            bot.restore_group_backup(-1001, backup)
+
+        self.assertEqual(list(bot.group_message_history[-1001])[0]["id"], 33)
+        self.assertEqual(list(bot.group_message_history[-1002])[0]["id"], 2)
+        self.assertNotIn((-1001, 7), bot.spam_tracker)
+        self.assertIn((-1002, 8), bot.spam_tracker)
+        self.assertNotIn((-1001, 7), bot.duplicate_tracker)
+        self.assertIn((-1002, 8), bot.duplicate_tracker)
+        self.assertNotIn(-1001, bot.raid_join_tracker)
+        self.assertIn(-1002, bot.raid_join_tracker)
 
     def test_legacy_data_is_migrated_only_when_persistent_file_is_missing(self):
         legacy = self.root / "paradox_data.json"
