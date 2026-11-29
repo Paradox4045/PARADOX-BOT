@@ -45,6 +45,22 @@ class NexusAIFailoverTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual((answer, provider), ("Groq", "backup"))
 
+    async def test_additional_backup_provider_can_be_registered(self):
+        async def fail_primary():
+            raise RuntimeError("primary unavailable")
+
+        async def fail_backup():
+            raise RuntimeError("backup unavailable")
+
+        async def third_provider():
+            return "third provider response"
+
+        answer, provider = await first_valid_response(
+            fail_primary, fail_backup, third_provider, delay_seconds=7
+        )
+        self.assertEqual(answer, "third provider response")
+        self.assertEqual(provider, "backup_2")
+
     async def test_losing_provider_is_cancelled_and_awaited(self):
         cancelled = asyncio.Event()
 
