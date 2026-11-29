@@ -11,13 +11,31 @@ async def _cancel_and_wait(tasks):
         await asyncio.gather(*pending, return_exceptions=True)
 
 
-async def first_valid_response(primary_call, backup_call, delay_seconds=7):
-    """Return (answer, provider), cancel and await the losing provider.
+async def first_valid_response(
+    primary_call,
+    backup_call=None,
+    *additional_backup_calls,
+    delay_seconds=7,
+):
+    """Return the first valid answer from an extensible provider chain.
+
+    The primary gets a head start. All configured backups start after the delay
+    or immediately when the primary fails. The current deployment configures
+    Gemini as primary and Groq as its single backup; more backups can be added
+    without changing the race/cancellation logic.
 
     Provider callables must only perform network requests and return answer text.
     They must never send Telegram messages or mutate conversation memory.
     """
-    tasks = {asyncio.create_task(primary_call()): "primary"}
+    providers = [("primary", primary_call)]
+    if backup_call is not None:
+        providers.append(("backup", backup_call))
+    providers.extend(
+        (f"backup_{index + 2}", call)
+        for index, call in enumerate(additional_backup_calls)
+    )
+
+    tasks = {asyncio.create_task(providers[0][1]()): providers[0][0]}
     errors = []
     try:
         done, pending = await asyncio.wait(
@@ -27,7 +45,8 @@ async def first_valid_response(primary_call, backup_call, delay_seconds=7):
         )
 
         if not done:
-            tasks[asyncio.create_task(backup_call())] = "backup"
+            for provider, call in providers[1:]:
+                tasks[asyncio.create_task(call())] = provider
         else:
             primary_task = next(iter(done))
             try:
@@ -41,7 +60,8 @@ async def first_valid_response(primary_call, backup_call, delay_seconds=7):
             except Exception as error:
                 errors.append(error)
             tasks.pop(primary_task, None)
-            tasks[asyncio.create_task(backup_call())] = "backup"
+            for provider, call in providers[1:]:
+                tasks[asyncio.create_task(call())] = provider
 
         while tasks:
             done, _ = await asyncio.wait(
