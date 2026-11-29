@@ -4547,8 +4547,12 @@ async def handle_extra_group_features(message, chat_id, user, key, context):
 
 
 async def scheduled_group_worker(application):
+    last_recap_cleanup_at = 0
     while True:
         now = int(time.time())
+        if now - last_recap_cleanup_at >= 3600:
+            cleanup_expired_recap_history(now)
+            last_recap_cleanup_at = now
         for raw_chat_id in list(data.get("chats", {})):
             try:
                 chat_id = int(raw_chat_id)
@@ -7123,6 +7127,35 @@ def track_recap_message(message):
         "text": text[:350],
     })
     info["recap_history"] = history[-500:]
+
+
+def cleanup_expired_recap_history(now=None):
+    """Enforce the existing seven-day recap retention policy even in quiet groups."""
+    current_time = float(time.time() if now is None else now)
+    cutoff = current_time - 7 * 24 * 60 * 60
+    changed = False
+    for info in data.get("chats", {}).values():
+        if not isinstance(info, dict):
+            continue
+        history = info.get("recap_history")
+        if not isinstance(history, list):
+            continue
+        retained = []
+        for item in history:
+            if not isinstance(item, dict):
+                continue
+            try:
+                item_date = float(item.get("date", 0) or 0)
+            except (TypeError, ValueError):
+                continue
+            if item_date >= cutoff:
+                retained.append(item)
+        if len(retained) != len(history):
+            history[:] = retained
+            changed = True
+    if changed:
+        save_data()
+    return changed
 
 
 async def handle_recap_request(message, user, context):
