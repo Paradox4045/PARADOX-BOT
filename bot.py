@@ -271,7 +271,6 @@ LOCK_TYPES = {
     "polls": "الاستطلاعات",
     "spam": "الإغراق والتكرار",
     "mentions": "المنشنات الجماعية",
-    "bots": "مراقبة دخول البوتات",
 }
 
 DEFAULT_DATA = {
@@ -434,10 +433,16 @@ def load_data():
 data = load_data()
 
 
-def rebuild_message_history():
-    """يعيد بناء سجل الرسائل المؤقت من بيانات كل مجموعة بعد الاستعادة أو الاستيراد."""
-    group_message_history.clear()
-    for raw_chat_id, info in data.get("chats", {}).items():
+def rebuild_message_history(chat_id=None):
+    """يعيد بناء سجل الرسائل المؤقت لكل المجموعات أو لمجموعة محددة بعد الاستعادة."""
+    if chat_id is None:
+        group_message_history.clear()
+        saved_chats = data.get("chats", {})
+    else:
+        group_message_history.pop(int(chat_id), None)
+        key = str(int(chat_id))
+        saved_chats = {key: data.get("chats", {}).get(key, {})}
+    for raw_chat_id, info in saved_chats.items():
         try:
             chat_id = int(raw_chat_id)
         except (TypeError, ValueError):
@@ -525,7 +530,13 @@ def restore_group_backup(chat_id, backup_path):
         raise ValueError("Backup does not belong to this group")
     data.setdefault("chats", {})[str(int(chat_id))] = payload["group"]
     chat_data(chat_id)
-    rebuild_message_history()
+    rebuild_message_history(chat_id)
+    chat_id_int = int(chat_id)
+    for tracker in (spam_tracker, duplicate_tracker):
+        for key in list(tracker):
+            if isinstance(key, tuple) and key[0] == chat_id_int:
+                tracker.pop(key, None)
+    raid_join_tracker.pop(chat_id_int, None)
     save_data()
 
 
@@ -1640,8 +1651,11 @@ async def show_role_assignment(message, chat_id, actor, target, role, context):
     actor_level = ROLE_ORDER.index(actor_role) if actor_role in ROLE_ORDER else 99
     target_level = ROLE_ORDER.index(target_role) if target_role in ROLE_ORDER else 99
     new_level = ROLE_ORDER.index(role)
-    if actor_level > new_level or (target_role in ROLE_ORDER and actor_level >= target_level):
-        await message.reply_text("⛔ ما تگدر تمنح رتبة أعلى من رتبتك أو تعدّل رتبة مساوية/أعلى منك.")
+    if (
+        (actor_role != "owner" and actor_level >= new_level)
+        or (target_role in ROLE_ORDER and actor_level >= target_level)
+    ):
+        await message.reply_text("⛔ ما تگدر تمنح رتبة مساوية أو أعلى من رتبتك، ولا تعدّل رتبة مساوية/أعلى منك.")
         return
 
     info = chat_data(chat_id)
@@ -3691,6 +3705,17 @@ async def admin_action(update, context, action):
         )
         return
 
+    target_member = await get_member(chat.id, target.id, context)
+    actor_member = await get_member(chat.id, actor.id, context)
+    if (
+        target_member
+        and target_member.status == "administrator"
+        and (not actor_member or actor_member.status not in ("administrator", "creator"))
+    ):
+        await message.reply_text("⛔ ما تگدر تنفذ إجراء على مشرف تيليجرام من رتبة أدنى.")
+        log_action(chat.id, actor, "محاولة إجراء على مشرف تيليجرام", target)
+        return
+
     target_role = assigned_role(chat.id, target.id)
     if await is_group_owner(chat.id, target.id, context):
         await message.reply_text("⛔ ما أگدر أنفذ عقوبة على منشئ المجموعة أو مالكها.")
@@ -3856,7 +3881,19 @@ async def set_lock(message, chat_id, actor, lock_name, enabled, context):
     ):
         return
     info = chat_data(chat_id)
-    info["locks"][lock_name] = bool(enabled)
+    if lock_name == "bots":
+        info["bot_join_monitor"] = bool(enabled)
+        reply = (
+            "✅ تم تشغيل مراقبة دخول البوتات."
+            if enabled else
+            "✅ تم إيقاف مراقبة دخول البوتات."
+        )
+        action = "تشغيل مراقبة دخول البوتات" if enabled else "إيقاف مراقبة دخول البوتات"
+    else:
+        if lock_name not in LOCK_TYPES:
+            await message.reply_text("⚠️ نوع حماية غير معروف.")
+            return
+        info["locks"][lock_name] = bool(enabled)
     save_data()
     if lock_name == "spam":
         reply = (
@@ -3865,7 +3902,7 @@ async def set_lock(message, chat_id, actor, lock_name, enabled, context):
             "✅ تم إيقاف حماية السبام، وباقي وظائف نيكسوس مستمرة بصورة طبيعية."
         )
         action = "تشغيل حماية السبام" if enabled else "إيقاف حماية السبام"
-    else:
+    elif lock_name != "bots":
         state = "قفل" if enabled else "فتح"
         reply = f"✅ تم {state} {LOCK_TYPES[lock_name]}."
         action = f"{state} {LOCK_TYPES[lock_name]}"
@@ -4258,6 +4295,9 @@ def protection_report_text(chat_id):
     ]
     for key, label in LOCK_TYPES.items():
         lines.append(f"• {label}: {'مغلق' if info.get('locks', {}).get(key, False) else 'مفتوح'}")
+    lines.append(
+        f"• مراقبة دخول البوتات: {'مفعّلة' if info.get('bot_join_monitor', True) else 'متوقفة'}"
+    )
     warnings = info.get("warnings", {})
     lines += [
         "",
@@ -5231,6 +5271,13 @@ async def handle_group_text_commands(update, context):
         log_action(chat.id, user, "تفعيل الترحيب" if enabled else "إيقاف الترحيب")
         return True
 
+    if key in ("قفل مراقبة دخول البوتات", "قفل bots"):
+        await set_lock(message, chat.id, user, "bots", True, context)
+        return True
+    if key in ("فتح مراقبة دخول البوتات", "فتح bots"):
+        await set_lock(message, chat.id, user, "bots", False, context)
+        return True
+
     for lock_name, label in LOCK_TYPES.items():
         if (
             key in (f"قفل {label}", f"قفل {lock_name}")
@@ -6151,15 +6198,16 @@ async def initialize_group_on_bot_join(update, context):
             logger.info("Could not read creator while initializing chat %s", chat.id)
 
         try:
-            await context.bot.send_message(
-                chat_id=chat.id,
-                text=(
+            if not chat_data(chat.id).get("bot_paused", False) and nexus_is_enabled(chat.id):
+                await context.bot.send_message(
+                    chat_id=chat.id,
+                    text=(
                     "✅ تم تجهيز PARADOX 404 تلقائياً!\n\n"
                     "🔐 تم إنشاء نظام مستقل لهذه المجموعة.\n"
                     "👑 الرتب والصلاحيات والحماية والسجلات خاصة بهذه المجموعة.\n"
                     "📋 لوحة التحكم والترتيب والميزات موحّدة مع بقية المجموعات."
-                ),
-            )
+                    ),
+                )
         except TelegramError:
             logger.info("Could not send setup confirmation to chat %s", chat.id)
 
@@ -7859,7 +7907,7 @@ async def moderate(update, context):
         await search_song(message, chat.id, song_match.group(1))
         return
 
-    if await is_admin(chat.id, user.id, context):
+    if await is_admin(chat.id, user.id, context) or assigned_role(chat.id, user.id) in ROLE_ORDER:
         if text:
             track_nexus_group_context(chat.id, user, text)
         await nexus_ai_reply(message, chat.id, user, text, context)
