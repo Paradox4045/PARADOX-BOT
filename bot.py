@@ -49,7 +49,9 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 BOT_OWNER_ID = os.getenv("BOT_OWNER_ID", "").strip()
-DATA_FILE = Path(os.getenv("DATA_FILE", "paradox_data.json"))
+DEFAULT_DATA_PATH = "/data/paradox_data.json" if Path("/data").is_dir() else "paradox_data.json"
+DATA_FILE = Path(os.getenv("DATA_FILE", DEFAULT_DATA_PATH))
+LEGACY_DATA_FILE = Path("paradox_data.json")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
 JAMENDO_CLIENT_ID = os.getenv("JAMENDO_CLIENT_ID", "").strip()
@@ -392,6 +394,19 @@ def is_duplicate_message(chat_id, user_id, text):
 # =========================================================
 
 def load_data():
+    if (
+        not DATA_FILE.exists()
+        and DATA_FILE.resolve() != LEGACY_DATA_FILE.resolve()
+        and LEGACY_DATA_FILE.is_file()
+    ):
+        try:
+            DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(LEGACY_DATA_FILE, DATA_FILE)
+            logger.info("Migrated legacy bot data into %s", DATA_FILE)
+        except OSError:
+            logger.exception("Could not migrate legacy bot data into persistent storage")
+            raise
+
     try:
         with DATA_FILE.open("r", encoding="utf-8") as f:
             loaded = json.load(f)
@@ -1092,7 +1107,7 @@ def nexus_is_enabled(chat_id):
 
 
 async def handle_nexus_control(update, context):
-    """أمرا التفعيل والتعطيل الوحيدان المستثنيان من الإيقاف الشامل."""
+    """تغيير حالة نيكسوس مع احترام بوابة الإيقاف الكامل للمجموعة."""
     message = update.effective_message
     chat = update.effective_chat
     user = update.effective_user
@@ -7487,7 +7502,11 @@ def _nexus_owner_pending_map(chat_id):
     now = int(time.time())
     for key in list(pending):
         item = pending.get(key)
-        if not isinstance(item, dict) or now - int(item.get("created", 0)) > NEXUS_OWNER_PENDING_TTL:
+        try:
+            created_at = int(item.get("created", 0)) if isinstance(item, dict) else 0
+        except (TypeError, ValueError):
+            created_at = 0
+        if not isinstance(item, dict) or created_at <= 0 or now - created_at > NEXUS_OWNER_PENDING_TTL:
             pending.pop(key, None)
     return pending
 
@@ -8014,7 +8033,12 @@ async def handle_bot_pause_control(message, chat, user, context):
     paused = bool(chat_data(chat.id).get("bot_paused", False))
     if command is None:
         return paused
-    if not await has_permission(chat.id, user.id, "bot_control", context):
+    if paused and command != "تشغيل البوت":
+        return True
+    if not (
+        is_bot_owner(user.id)
+        or await has_permission(chat.id, user.id, "bot_control", context)
+    ):
         await message.reply_text("⛔ هذا الأمر خاص بالمالك أو من فُوّض له.")
         return True
     should_pause = command in ("ايقاف البوت", "إيقاف البوت")
@@ -8844,14 +8868,18 @@ async def revoke_unmute(update, context):
 # =========================================================
 
 async def error_handler(update, context):
-    """يسجل الاستثناءات غير المعالجة دون كشف بيانات حساسة للمستخدمين."""
+    """يسجل نوع الخطأ ورسالة منقّحة دون طباعة روابط Telegram السرية."""
     error = getattr(context, "error", None)
     if error is None:
         logger.error("Unhandled Telegram update error (no exception details supplied)")
         return
+    message = str(error)
+    if BOT_TOKEN:
+        message = message.replace(BOT_TOKEN, "[REDACTED]")
     logger.error(
-        "Unhandled Telegram update error",
-        exc_info=(type(error), error, error.__traceback__),
+        "Unhandled Telegram update error (%s): %s",
+        type(error).__name__,
+        message[:1200],
     )
 
 
