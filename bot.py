@@ -6351,16 +6351,42 @@ def nexus_group_dashboard(chat_id):
 def nexus_daily_report(chat_id):
     info = nexus_feature_defaults(chat_data(chat_id))
     now = time.time()
-    day_events = [e for e in info["nexus_feature_events"] if 0 <= now - int(e.get("time", 0)) <= 86400]
-    logs = [e for e in info.get("logs", []) if 0 <= now - int(e.get("time", 0)) <= 86400]
+    day_events = [
+        event for event in info["nexus_feature_events"]
+        if 0 <= now - int(event.get("time", 0)) <= 86400
+    ]
+    logs = [
+        item for item in info.get("logs", [])
+        if 0 <= now - int(item.get("time", 0)) <= 86400
+    ]
+    recent_messages = []
+    for item in info.get("message_history", []):
+        if not isinstance(item, dict):
+            continue
+        try:
+            stamp = float(item.get("date", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= now - stamp <= 86400:
+            recent_messages.append(item)
+    active_senders = {
+        str(item.get("user_id"))
+        for item in recent_messages
+        if item.get("user_id") is not None
+    }
     warnings = sum(max(0, int(v)) for v in info.get("warnings", {}).values())
     kinds = {}
     for event in day_events:
         kinds[event.get("kind", "other")] = kinds.get(event.get("kind", "other"), 0) + 1
-    highlights = "\n".join(f"• {k}: {v}" for k, v in sorted(kinds.items(), key=lambda x: -x[1])[:6])
+    highlights = "\n".join(
+        f"• {kind}: {count}"
+        for kind, count in sorted(kinds.items(), key=lambda item: -item[1])[:6]
+    )
     return (
         "🧾 التقرير اليومي الذكي — آخر 24 ساعة\n\n"
-        f"💬 إجمالي الرسائل المعروفة: {sum(max(0, int(v.get('count', 0))) for v in info.get('activity', {}).values() if isinstance(v, dict))}\n"
+        f"💬 الرسائل المحفوظة آخر 24 ساعة: {len(recent_messages)} "
+        "(ضمن سجل آخر 3000 رسالة)\n"
+        f"👥 أعضاء نشطون في السجل: {len(active_senders)}\n"
         f"⚠️ الإنذارات الحالية: {warnings}\n"
         f"🛡️ العمليات الإدارية المسجلة: {len(logs)}\n"
         f"🧠 أحداث NEXUS المسجلة: {len(day_events)}\n"
