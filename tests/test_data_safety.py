@@ -92,6 +92,42 @@ class NexusProviderFallbackTests(unittest.IsolatedAsyncioTestCase):
         post.assert_called_once()
 
 
+class PrivateRecapFallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_recap_uses_groq_and_sends_only_to_requesting_member(self):
+        now = 2_000_000
+        info = {
+            "recap_history": [
+                {"date": now - 60, "name": "Member", "text": "اتفقنا على موعد الاجتماع"}
+            ]
+        }
+        response = SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "choices": [{
+                    "message": {"content": "اتفقنا على الاجتماع يوم غد."}
+                }]
+            },
+        )
+        message = SimpleNamespace(
+            chat=SimpleNamespace(id=-1001, title="Test Group"),
+            reply_text=AsyncMock(),
+        )
+        user = SimpleNamespace(id=42)
+        fake_bot = SimpleNamespace(send_message=AsyncMock())
+        context = SimpleNamespace(bot=fake_bot)
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot.time, "time", return_value=now),
+            patch.object(bot.requests, "post", return_value=response),
+            patch.dict(os.environ, {"GEMINI_API_KEY": "", "GROQ_API_KEY": "groq-test"}),
+        ):
+            await bot.handle_recap_request(message, user, context)
+        fake_bot.send_message.assert_awaited_once()
+        self.assertEqual(fake_bot.send_message.await_args.kwargs["chat_id"], 42)
+        self.assertIn("اتفقنا على الاجتماع", fake_bot.send_message.await_args.kwargs["text"])
+        message.reply_text.assert_not_awaited()
+
+
 class OwnerActionExecutionTests(unittest.IsolatedAsyncioTestCase):
     async def test_ai_timed_mute_updates_tracking_and_undo_log(self):
         now = 2_000_000
