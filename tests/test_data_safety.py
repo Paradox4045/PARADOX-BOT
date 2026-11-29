@@ -124,6 +124,32 @@ class DataSafetyTests(unittest.TestCase):
         self.original_data = bot.data
         self.addCleanup(setattr, bot, "data", self.original_data)
 
+    def test_malformed_group_sections_are_repaired_without_cross_group_sharing(self):
+        bot.data = {
+            "chats": {
+                "-1001": {
+                    "locks": [],
+                    "logs": {},
+                    "roles": {"42": {"role": "admin"}},
+                    "nexus_challenges": [],
+                },
+                "-1002": {"nexus_challenges": None},
+            },
+            "bot_groups": {},
+            "settings": {},
+        }
+        with patch.object(bot, "save_data"):
+            first = bot.chat_data(-1001)
+            second = bot.chat_data(-1002)
+        self.assertIsInstance(first["locks"], dict)
+        self.assertIsInstance(first["logs"], list)
+        self.assertEqual(first["roles"]["42"]["role"], "admin")
+        self.assertIsInstance(first["nexus_challenges"]["daily"], dict)
+        self.assertIsNot(
+            first["nexus_challenges"]["daily"],
+            second["nexus_challenges"]["daily"],
+        )
+
     def test_restored_message_history_discards_malformed_records(self):
         bot.data = {
             "chats": {
