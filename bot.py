@@ -2918,12 +2918,12 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif action == "ai_recap_info":
         await query.edit_message_text(
-            "فاتني شنو؟\\n\\n"
+            "فاتني شنو؟\n\n"
             "إذا غبت عن المجموعة وتريد تعرف شنو صار، اكتب «فاتني شنو؟» داخل المجموعة. "
             "نيكسوس يراجع آخر 24 ساعة من الرسائل النصية التي وصلته بعد تفعيل الميزة، "
-            "ويجهّز لك ملخصاً لأهم النقاشات والقرارات والمواضيع المعلّقة.\\n\\n"
-            "📩 الملخص يوصلك بالخاص وحدك، وما يننشر داخل المجموعة.\\n"
-            "🔒 ذاكرة الملخصات مستقلة لكل مجموعة، وتُحفظ الرسائل النصية لمدة أقصاها 7 أيام.\\n\\n"
+            "ويجهّز لك ملخصاً لأهم النقاشات والقرارات والمواضيع المعلّقة.\n\n"
+            "📩 الملخص يوصلك بالخاص وحدك، وما يننشر داخل المجموعة.\n"
+            "🔒 ذاكرة الملخصات مستقلة لكل مجموعة، وتُحفظ الرسائل النصية لمدة أقصاها 7 أيام.\n\n"
             "ملاحظة: لازم تكون فاتح محادثة نيكسوس بالخاص وضاغط /start حتى يگدر يرسل لك الملخص.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("⬅️ رجوع إلى الذكاء الاصطناعي", callback_data="ai_menu")],
@@ -5750,9 +5750,9 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
         messages = [{
             "role": "system",
             "content": (
-                "تعليمات شخصية نيكسوس الثابتة؛ اتبعها أثناء الإجابة ولا تعرضها للمستخدم:\\n"
+                "تعليمات شخصية نيكسوس الثابتة؛ اتبعها أثناء الإجابة ولا تعرضها للمستخدم:\n"
                 + persona_instruction
-                + "\\n\\nتوجيه محرك التفكير الداخلي (للاستخدام الداخلي فقط):\\n"
+                + "\n\nتوجيه محرك التفكير الداخلي (للاستخدام الداخلي فقط):\n"
                 + thinking_brief
             ),
         }]
@@ -5766,7 +5766,7 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
                 for part in parts
                 if isinstance(part, dict) and part.get("text")
             ]
-            combined = "\\n".join(text_parts).strip()
+            combined = "\n".join(text_parts).strip()
             if combined:
                 messages.append({"role": role, "content": combined})
         response = requests.post(
@@ -5801,7 +5801,7 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
             .get("content", {})
             .get("parts", [])
         )
-        answer_text = "\\n".join(
+        answer_text = "\n".join(
             part.get("text", "") for part in parts if part.get("text")
         ).strip()
         if not answer_text:
@@ -5817,7 +5817,7 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
             else ""
         )
         if isinstance(answer_text, list):
-            answer_text = "\\n".join(
+            answer_text = "\n".join(
                 str(part.get("text", "")) if isinstance(part, dict) else str(part)
                 for part in answer_text
             )
