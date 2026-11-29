@@ -45,6 +45,25 @@ class NexusAIFailoverTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual((answer, provider), ("Groq", "backup"))
 
+    async def test_losing_provider_is_cancelled_and_awaited(self):
+        cancelled = asyncio.Event()
+
+        async def slow_primary():
+            try:
+                await asyncio.sleep(1)
+                return "Gemini"
+            finally:
+                cancelled.set()
+
+        async def fast_backup():
+            return "Groq"
+
+        answer, provider = await first_valid_response(
+            slow_primary, fast_backup, delay_seconds=0
+        )
+        self.assertEqual((answer, provider), ("Groq", "backup"))
+        await asyncio.wait_for(cancelled.wait(), timeout=0.2)
+
     async def test_slow_primary_can_win_if_backup_fails(self):
         async def primary():
             await asyncio.sleep(0.04)
