@@ -40,6 +40,31 @@ class TemporaryModerationTests(unittest.IsolatedAsyncioTestCase):
         save.assert_called_once()
 
 
+class NexusProviderFallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_owner_intent_uses_groq_when_gemini_key_is_absent(self):
+        response = SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "choices": [{
+                    "message": {
+                        "content": '{"action":"none","clarification":"وضح قصدك"}'
+                    }
+                }]
+            },
+        )
+        message = SimpleNamespace(reply_to_message=None)
+        info = {"nexus_group_context": [], "nexus_ai_enabled": True}
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot.requests, "post", return_value=response) as post,
+            patch.dict(os.environ, {"GEMINI_API_KEY": "", "GROQ_API_KEY": "test-key"}),
+        ):
+            plan = await bot._nexus_owner_ai_plan(message, -1001, "يا نيكسوس")
+        self.assertEqual(plan["action"], "none")
+        self.assertEqual(plan["clarification"], "وضح قصدك")
+        post.assert_called_once()
+
+
 class DataSafetyTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
