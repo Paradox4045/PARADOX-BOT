@@ -997,7 +997,8 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
 async def get_member(chat_id, user_id, context):
     try:
         return await context.bot.get_chat_member(chat_id, user_id)
-    except TelegramError:        return None
+    except TelegramError:
+        return None
 
 def assigned_role(chat_id, user_id):
     record = chat_data(chat_id)["roles"].get(str(user_id), {})
@@ -1995,8 +1996,10 @@ async def render_statistics_section(chat_id, section, context):
                 member_user = member.user
                 if member_user.username:
                     display_name = f"@{member_user.username}"
-                else:                    display_name = member_user.full_name
-            except (TelegramError, ValueError, TypeError):                display_name = None
+                else:
+                    display_name = member_user.full_name
+            except (TelegramError, ValueError, TypeError):
+                display_name = None
             if not display_name:
                 display_name = f"عضو غير متاح ({uid})"
             rows.append(f"• {display_name} — عدد الإنذارات: {count}")
@@ -2995,14 +2998,16 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.edit_message_text(
             "⭐ نظام السمعة والتقييم\n\n"
             "النظام يعمل لكل مجموعة بصورة مستقلة: نقاط السمعة، مكافأة تحدي اليوم، وأوسمة تُحسب من النشاط والسمعة والانتصارات. "
-            "الأوامر: السمعة، نقاط سمعتي، إنجازاتي، إنجازات المجموعة (للإدارة).\n\n"            "✅ الحالة: متاح — استخدم الأوامر أعلاه.",
+            "الأوامر: السمعة، نقاط سمعتي، إنجازاتي، إنجازات المجموعة (للإدارة).\n\n"
+            "✅ الحالة: متاح — استخدم الأوامر أعلاه.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("⬅️ رجوع إلى إدارة الأعضاء", callback_data="members_menu")],
                 [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
             ]),
         )
 
-    elif action == "activities_center":        await query.edit_message_text(
+    elif action == "activities_center":
+        await query.edit_message_text(
             "🎮 مركز التفاعل والفعاليات\n\n"
             "المتاح: تحدي حساب يومي، ألعاب NEXUS، استطلاعات، وإنجازات الأعضاء.\n\n"
             "الأوامر: تحدي اليوم، استطلاع السؤال | خيار 1 | خيار 2، إنجازاتي، إنجازات المجموعة.",
@@ -3399,7 +3404,8 @@ async def private_settings_text(update, context):
     if command == "تصدير البيانات":
         try:
             with DATA_FILE.open("rb") as backup_file:
-                await context.bot.send_document(                    chat_id=user.id,
+                await context.bot.send_document(
+                    chat_id=user.id,
                     document=InputFile(
                         backup_file, filename="paradox_data_backup.json"
                     ),
@@ -4000,7 +4006,8 @@ def _search_jamendo_audio(query):
 
     max_bytes = 20 * 1024 * 1024
     for track in payload.get("results", []):
-        allowed = track.get("audiodownload_allowed")        if allowed is not True and str(allowed).lower() not in ("true", "1"):
+        allowed = track.get("audiodownload_allowed")
+        if allowed is not True and str(allowed).lower() not in ("true", "1"):
             continue
 
         license_url = str(track.get("license_ccurl") or "").strip()
@@ -4902,7 +4909,8 @@ async def handle_group_text_commands(update, context):
         # أوامر السبام صريحة وثابتة: التفعيل يشغّل الحماية،
         # والإيقاف/التعطيل يوقفانها.
         "تفعيل السبام": "قفل السبام", "تفعيل حماية السبام": "قفل السبام",
-        "تشغيل السبام": "قفل السبام", "تشغيل حماية السبام": "قفل السبام",        "شغل السبام": "قفل السبام", "شغل حماية السبام": "قفل السبام",
+        "تشغيل السبام": "قفل السبام", "تشغيل حماية السبام": "قفل السبام",
+        "شغل السبام": "قفل السبام", "شغل حماية السبام": "قفل السبام",
         "فعل حماية السبام": "قفل السبام", "فعل السبام": "قفل السبام",
         "رجع حماية السبام": "قفل السبام",
         "إيقاف السبام": "فتح السبام", "ايقاف السبام": "فتح السبام",
@@ -4999,12 +5007,14 @@ async def handle_group_text_commands(update, context):
         await message.reply_text(body)
         return True
 
-    if key in ("المشرفون", "المشرفين"):        if not await require_permission(
+    if key in ("المشرفون", "المشرفين"):
+        if not await require_permission(
             message, chat.id, user, "stats", context
         ):
             return True
         try:
-            await message.reply_text(await list_admins(chat.id, context))        except TelegramError:
+            await message.reply_text(await list_admins(chat.id, context))
+        except TelegramError:
             await message.reply_text("❌ ما كدرت أجيب قائمة المشرفين.")
         return True
 
@@ -6002,7 +6012,8 @@ async def monitor_group_joins(update, context):
     chat = update.effective_chat
     if not member_update or not chat:
         return
-    if chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):        return
+    if chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
+        return
     if not nexus_is_enabled(chat.id) or chat_data(chat.id).get("bot_paused", False):
         return
 
@@ -7002,7 +7013,8 @@ async def show_member_profile(message, chat_id, requester, context):
     role = assigned_role(chat_id, target.id)
     role_label = ROLE_INFO.get(role, ("", ""))[1] if role in ROLE_INFO else ""
     member = await get_member(chat_id, target.id, context)
-    if not role_label and member:        if member.status == "creator":
+    if not role_label and member:
+        if member.status == "creator":
             role_label = "مالك المجموعة"
         elif member.status == "administrator":
             role_label = "مشرف"
