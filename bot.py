@@ -4735,6 +4735,7 @@ async def scheduled_group_worker(application):
                     continue
                 info = chat_data(chat_id)
                 await expire_temporary_moderation(chat_id, now, application)
+                cleanup_expired_game_states(info, now)
                 due = [
                     item for item in list(info.get("scheduled_messages", []))
                     if int(item.get("due", now + 1)) <= now
@@ -8402,9 +8403,16 @@ def game_leaderboard(chat_id):
         for i, item in enumerate(ranked, 1)
     )
 
+GAME_STATE_TTL_SECONDS = 2 * 60 * 60
+MAX_ACTIVE_GAME_STATES = 20
+
+
 def active_game_states(info):
     """يرجع حالات الألعاب المستقلة، وينقل الجولة القديمة دون إسقاطها."""
-    states = info.setdefault("game_states", {})
+    states = info.get("game_states")
+    if not isinstance(states, dict):
+        states = {}
+        info["game_states"] = states
     legacy = info.get("game_state")
     if isinstance(legacy, dict):
         legacy_key = str(legacy.get("game") or legacy.get("type") or "legacy")
@@ -8415,6 +8423,35 @@ def active_game_states(info):
     return states
 
 
+def cleanup_expired_game_states(info, now=None):
+    """Remove abandoned rounds and initialize timestamps for legacy rounds."""
+    current_time = int(time.time() if now is None else now)
+    states = active_game_states(info)
+    expired = 0
+    changed = False
+    for game_key, state in list(states.items()):
+        if not isinstance(state, dict):
+            states.pop(game_key, None)
+            expired += 1
+            changed = True
+            continue
+        try:
+            created_at = int(state.get("created_at", 0) or 0)
+        except (TypeError, ValueError):
+            created_at = 0
+        if created_at <= 0:
+            state["created_at"] = current_time
+            changed = True
+            continue
+        if current_time - created_at > GAME_STATE_TTL_SECONDS:
+            states.pop(game_key, None)
+            expired += 1
+            changed = True
+    if changed:
+        save_data()
+    return expired
+
+
 def finish_game(info, game_key):
     """ينهي لعبة واحدة فقط دون لمس الجولات الأخرى."""
     active_game_states(info).pop(game_key, None)
@@ -8422,7 +8459,13 @@ def finish_game(info, game_key):
 
 async def start_game(chat_id, message, game, starter=None):
     info = chat_data(chat_id)
+    cleanup_expired_game_states(info)
     states = active_game_states(info)
+    if len(states) >= MAX_ACTIVE_GAME_STATES:
+        await message.reply_text(
+            "🎮 أكو عدد كبير من الألعاب المفتوحة حالياً. خلّصوا جولة أو انتظروا انتهاء الجولات القديمة."
+        )
+        return
     # كل جولة تحصل على معرّف مستقل؛ يمكن تشغيل أكثر من نسخة من اللعبة
     # نفسها بالتوازي، وتُربط الإجابات/الأزرار برسالة الجولة المحددة.
     game_key = f"{game}:{time.time_ns()}"
@@ -8468,7 +8511,10 @@ async def start_game(chat_id, message, game, starter=None):
             "أول عضو يخمنه بشكل صحيح يربح 3 نقاط ⭐"
         )
     elif game == "dice":
-        state = {"type": "dice", "participants": [], "results": {}}
+        state = {
+            "type": "dice", "participants": [], "results": {},
+            "created_at": int(time.time()),
+        }
         if starter:
             state["started_by"] = starter.id
             state["started_by_name"] = starter.full_name
@@ -8492,6 +8538,7 @@ async def start_game(chat_id, message, game, starter=None):
             "answer": item["correct"],
             "question": item["q"],
             "options_count": len(item["a"]),
+            "created_at": int(time.time()),
         }
         if starter:
             state["started_by"] = starter.id
@@ -8519,7 +8566,7 @@ async def start_game(chat_id, message, game, starter=None):
             "من تتهم؟ اكتب: اتهام الحارس (أو اسم الشخص)."
         )
     elif game == "truth":
-        state = {"type": "truth_choice"}
+        state = {"type": "truth_choice", "created_at": int(time.time())}
         state["game_key"] = game_key
         states[game_key] = state
         sent = await message.reply_text(
@@ -8538,6 +8585,7 @@ async def start_game(chat_id, message, game, starter=None):
     if starter:
         state["started_by"] = starter.id
         state["started_by_name"] = starter.full_name
+    state["created_at"] = int(time.time())
     state["game"] = game
     state["game_key"] = game_key
     states[game_key] = state
@@ -8548,6 +8596,7 @@ async def start_game(chat_id, message, game, starter=None):
 
 async def handle_game_text(message, chat_id, user, text, context):
     info = chat_data(chat_id)
+    cleanup_expired_game_states(info)
     states = active_game_states(info)
     normalized = normalize_game_text(text)
 
@@ -8713,6 +8762,7 @@ async def game_callback(update, context):
     chat_id = message.chat.id
     user = query.from_user
     info = chat_data(chat_id)
+    cleanup_expired_game_states(info)
     states = active_game_states(info)
 
     if action == "game:leaders":
@@ -8746,6 +8796,7 @@ async def game_callback(update, context):
             "game_key": truth_key,
             "player": user.id,
             "message_id": sent.message_id,
+            "created_at": int(state.get("created_at", time.time())),
         }
         save_data()
         return
