@@ -34,6 +34,7 @@ async def first_valid_response(primary_call, backup_call, delay_seconds=7):
             errors.append(ValueError("Primary provider returned an empty response"))
         except Exception as error:
             errors.append(error)
+        tasks.pop(primary_task, None)
         backup_task = asyncio.create_task(backup_call())
         tasks[backup_task] = "backup"
 
