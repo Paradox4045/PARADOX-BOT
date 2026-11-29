@@ -66,6 +66,61 @@ class NexusProviderFallbackTests(unittest.IsolatedAsyncioTestCase):
         post.assert_called_once()
 
 
+class OwnerActionExecutionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_ai_timed_mute_updates_tracking_and_undo_log(self):
+        now = 2_000_000
+        target_user = SimpleNamespace(id=42, full_name="Member")
+        info = {"muted": {}, "banned": {}, "warnings": {}}
+        fake_bot = SimpleNamespace(
+            get_chat_member=AsyncMock(side_effect=[
+                SimpleNamespace(status="administrator", can_restrict_members=True),
+                SimpleNamespace(status="member", user=target_user),
+            ])
+        )
+        context = SimpleNamespace(bot=fake_bot)
+        actor = SimpleNamespace(id=7, full_name="Owner")
+        pending = {
+            "action": "mute", "target_id": 42, "target_name": "Member",
+            "duration": 600,
+        }
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "restrict_member_safely", new=AsyncMock()) as restrict,
+            patch.object(bot, "log_action") as log,
+            patch.object(bot, "save_data"),
+            patch.object(bot.time, "time", return_value=now),
+        ):
+            await bot.execute_nexus_owner_action(-1001, pending, context, actor)
+        self.assertEqual(info["muted"]["42"]["until"], now + 600)
+        self.assertTrue(info["muted"]["42"]["temporary"])
+        restrict.assert_awaited_once()
+        log.assert_called_once_with(-1001, actor, "كتم مؤقت", target_user)
+
+    async def test_ai_delete_last_removes_deleted_message_from_history(self):
+        info = {"message_history": [{"id": 99, "date": 100, "user_id": 42}]}
+        bot.group_message_history[-1001] = deque(info["message_history"])
+        fake_bot = SimpleNamespace(
+            get_chat_member=AsyncMock(return_value=SimpleNamespace(
+                status="administrator", can_delete_messages=True
+            )),
+            delete_message=AsyncMock(),
+        )
+        context = SimpleNamespace(bot=fake_bot)
+        actor = SimpleNamespace(id=7, full_name="Owner")
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "log_action"),
+            patch.object(bot, "save_data"),
+        ):
+            await bot.execute_nexus_owner_action(
+                -1001, {"action": "delete_last", "target_id": 99},
+                context, actor
+            )
+        fake_bot.delete_message.assert_awaited_once_with(-1001, 99)
+        self.assertEqual(info["message_history"], [])
+        self.assertEqual(list(bot.group_message_history[-1001]), [])
+
+
 class OwnerApprovalConcurrencyTests(unittest.IsolatedAsyncioTestCase):
     async def test_callback_cannot_reject_request_while_execution_is_running(self):
         now = 2_000_000
