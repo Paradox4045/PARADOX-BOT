@@ -6783,48 +6783,69 @@ async def nexus_undo_last_action(message, chat_id, user, context):
         await message.reply_text("⛔ التراجع عن الإجراءات يحتاج صلاحية إدارة.")
         return
     info = nexus_feature_defaults(chat_data(chat_id))
-    undo_stack = info.setdefault("nexus_undo_stack", [])
+    raw_undo_stack = info.setdefault("nexus_undo_stack", [])
+    undo_stack = [item for item in raw_undo_stack if isinstance(item, dict)]
+    if len(undo_stack) != len(raw_undo_stack):
+        info["nexus_undo_stack"] = undo_stack
+
     undone_log_ids = {
         str(item.get("source_log_id"))
         for item in undo_stack
         if item.get("source_log_id")
     }
-    legacy_undone = {
-        (str(item.get("source_action", "")), int(item.get("target_id", 0)))
-        for item in undo_stack
-        if not item.get("source_log_id")
-    }
+    legacy_undone = set()
+    for item in undo_stack:
+        if item.get("source_log_id"):
+            continue
+        try:
+            target_id = int(item.get("target_id", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        legacy_undone.add((str(item.get("source_action", "")), target_id))
+
+    def is_reversible_sanction(item):
+        if not isinstance(item, dict):
+            return False
+        action = str(item.get("action", "")).strip()
+        # Match sanction events only; never select their inverse actions such as
+        # "فك الكتم" or "إزالة إنذار" as a new action to undo.
+        if not action.startswith(("إنذار", "انذار", "كتم", "حظر")):
+            return False
+        if action.startswith("تراجع عن إجراء:"):
+            return False
+        try:
+            target_id = int(item.get("target_id", 0) or 0)
+        except (TypeError, ValueError):
+            return False
+        if target_id <= 0:
+            return False
+        log_id = str(item.get("log_id", ""))
+        if log_id and log_id in undone_log_ids:
+            return False
+        if not log_id and (action, target_id) in legacy_undone:
+            return False
+        return True
+
+    logs = info.get("logs", [])
     candidate = next(
-        (item for item in reversed(info.get("logs", []))
-         if int(item.get("target_id", 0))
-         and str(item.get("log_id", "")) not in undone_log_ids
-         and not (
-             not item.get("log_id")
-             and (str(item.get("action", "")), int(item.get("target_id", 0))) in legacy_undone
-         )
-         and any(
-             token in str(item.get("action", "")).lower()
-             for token in ("إنذار", "انذار", "كتم", "حظر")
-         )
-         and not str(item.get("action", "")).startswith("تراجع عن إجراء:")
-        ),
+        (item for item in reversed(logs) if is_reversible_sanction(item)),
         None,
-    )
+    ) if isinstance(logs, list) else None
     if not candidate:
         await message.reply_text("ما لكيت إجراءً حديثاً قابلاً للتراجع ضمن السجل.")
         return
     target_id = int(candidate["target_id"])
     action = str(candidate.get("action", ""))
     try:
-        if "كتم" in action:
+        if action.startswith("كتم"):
             await unmute_member(chat_id, target_id, context)
             info.setdefault("muted", {}).pop(str(target_id), None)
             result = "فك كتم"
-        elif "حظر" in action:
+        elif action.startswith("حظر"):
             await context.bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
             info.setdefault("banned", {}).pop(str(target_id), None)
             result = "فك حظر"
-        elif "إنذار" in action or "انذار" in action:
+        elif action.startswith(("إنذار", "انذار")):
             warnings = info.setdefault("warnings", {})
             key = str(target_id)
             warnings[key] = max(0, int(warnings.get(key, 0)) - 1)
