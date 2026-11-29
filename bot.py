@@ -770,11 +770,12 @@ async def delete_recent_messages(message, chat_id, actor, amount, context):
             continue
 
     if deleted_ids:
+        cleaned_history = [
+            cleaned for raw_item in history
+            if (cleaned := clean_message_history_item(raw_item)) is not None
+        ]
         group_message_history[chat_id] = deque(
-            (
-                item for item in history
-                if item["id"] not in deleted_ids
-            ),
+            (item for item in cleaned_history if item["id"] not in deleted_ids),
             maxlen=DELETE_TRACK_LIMIT,
         )
         chat_data(chat_id)["message_history"] = list(
@@ -943,8 +944,12 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
                 failed_count += 1
 
         history = group_message_history[chat_id]
+        cleaned_history = [
+            cleaned for raw_item in history
+            if (cleaned := clean_message_history_item(raw_item)) is not None
+        ]
         group_message_history[chat_id] = deque(
-            (item for item in history if int(item.get("id", 0)) not in deleted_ids),
+            (item for item in cleaned_history if item["id"] not in deleted_ids),
             maxlen=DELETE_TRACK_LIMIT,
         )
         info["message_history"] = list(group_message_history[chat_id])
