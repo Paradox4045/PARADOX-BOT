@@ -997,8 +997,7 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
 async def get_member(chat_id, user_id, context):
     try:
         return await context.bot.get_chat_member(chat_id, user_id)
-    except TelegramError:
-        return None
+    except TelegramError:        return None
 
 
 def assigned_role(chat_id, user_id):
@@ -1997,8 +1996,7 @@ async def render_statistics_section(chat_id, section, context):
                 member_user = member.user
                 if member_user.username:
                     display_name = f"@{member_user.username}"
-                else:
-                    display_name = member_user.full_name
+                else:                    display_name = member_user.full_name
             except (TelegramError, ValueError, TypeError):
                 display_name = None
             if not display_name:
@@ -2091,12 +2089,22 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = query.from_user
     action = query.data or ""
 
+    # الأزرار الخاصة في لوحة التحكم لا تتجاوز إيقاف المجموعة.
+    for part in action.split(":"):
+        if part.startswith("-") and part in data.get("chats", {}):
+            if chat_data(int(part)).get("bot_paused", False):
+                await query.answer("البوت متوقف في هذه المجموعة.", show_alert=True)
+                return
+
     if (
         query.message
         and query.message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP)
-        and not nexus_is_enabled(query.message.chat.id)
+        and (
+            not nexus_is_enabled(query.message.chat.id)
+            or chat_data(query.message.chat.id).get("bot_paused", False)
+        )
     ):
-        await query.answer()
+        await query.answer("البوت متوقف في هذه المجموعة.", show_alert=True)
         return
 
     # لا تسمح للأزرار الداخلية بتجاوز بوابة الاشتراك الإجباري في الخاص.
@@ -2997,8 +3005,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ]),
         )
 
-    elif action == "activities_center":
-        await query.edit_message_text(
+    elif action == "activities_center":        await query.edit_message_text(
             "🎮 مركز التفاعل والفعاليات\n\n"
             "المتاح: تحدي حساب يومي، ألعاب NEXUS، استطلاعات، وإنجازات الأعضاء.\n\n"
             "الأوامر: تحدي اليوم، استطلاع السؤال | خيار 1 | خيار 2، إنجازاتي، إنجازات المجموعة.",
@@ -3997,8 +4004,7 @@ def _search_jamendo_audio(query):
 
     max_bytes = 20 * 1024 * 1024
     for track in payload.get("results", []):
-        allowed = track.get("audiodownload_allowed")
-        if allowed is not True and str(allowed).lower() not in ("true", "1"):
+        allowed = track.get("audiodownload_allowed")        if allowed is not True and str(allowed).lower() not in ("true", "1"):
             continue
 
         license_url = str(track.get("license_ccurl") or "").strip()
@@ -4535,7 +4541,7 @@ async def scheduled_group_worker(application):
         for raw_chat_id in list(data.get("chats", {})):
             try:
                 chat_id = int(raw_chat_id)
-                if not nexus_is_enabled(chat_id):
+                if not nexus_is_enabled(chat_id) or chat_data(chat_id).get("bot_paused", False):
                     continue
                 info = chat_data(chat_id)
                 due = [
@@ -4997,8 +5003,7 @@ async def handle_group_text_commands(update, context):
         ):
             return True
         try:
-            await message.reply_text(await list_admins(chat.id, context))
-        except TelegramError:
+            await message.reply_text(await list_admins(chat.id, context))        except TelegramError:
             await message.reply_text("❌ ما كدرت أجيب قائمة المشرفين.")
         return True
 
@@ -5997,9 +6002,8 @@ async def monitor_group_joins(update, context):
     chat = update.effective_chat
     if not member_update or not chat:
         return
-    if chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
-        return
-    if not nexus_is_enabled(chat.id):
+    if chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):        return
+    if not nexus_is_enabled(chat.id) or chat_data(chat.id).get("bot_paused", False):
         return
 
     old_status = member_update.old_chat_member.status
@@ -6169,7 +6173,9 @@ async def welcome_new_members(update, context):
     chat = update.effective_chat
     if not message or not chat or not message.new_chat_members:
         return
-    if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and not nexus_is_enabled(chat.id):
+    if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and (
+        not nexus_is_enabled(chat.id) or chat_data(chat.id).get("bot_paused", False)
+    ):
         return
     welcome_enabled = chat_data(chat.id).get("welcome", True)
     for member in message.new_chat_members:
@@ -6997,8 +7003,7 @@ async def show_member_profile(message, chat_id, requester, context):
     role = assigned_role(chat_id, target.id)
     role_label = ROLE_INFO.get(role, ("", ""))[1] if role in ROLE_INFO else ""
     member = await get_member(chat_id, target.id, context)
-    if not role_label and member:
-        if member.status == "creator":
+    if not role_label and member:        if member.status == "creator":
             role_label = "مالك المجموعة"
         elif member.status == "administrator":
             role_label = "مشرف"
@@ -7487,6 +7492,9 @@ async def nexus_owner_command_callback(update, context):
     if not nexus_is_enabled(chat.id):
         await query.answer("نيكسوس معطّل في هذه المجموعة.", show_alert=True)
         return
+    if chat_data(chat.id).get("bot_paused", False):
+        await query.answer("البوت متوقف في هذه المجموعة.", show_alert=True)
+        return
     parts = query.data.split(":")
     if len(parts) != 3 or not parts[2].isdigit():
         await query.answer("طلب غير صالح.", show_alert=True)
@@ -7667,6 +7675,35 @@ async def handle_nexus_owner_text_approval(message, chat, user, context, text):
     return True
 
 
+def bot_pause_command(text):
+    """Return the only group commands allowed to change a paused bot's state."""
+    command = normalize_message((text or "").strip().lstrip("/"))
+    return command if command in ("ايقاف البوت", "إيقاف البوت", "تشغيل البوت") else None
+
+
+async def handle_bot_pause_control(message, chat, user, context):
+    """A full per-group stop gate; only authorized stop/start commands pass."""
+    command = bot_pause_command(message.text or "")
+    paused = bool(chat_data(chat.id).get("bot_paused", False))
+    if command is None:
+        return paused
+    if not await has_permission(chat.id, user.id, "bot_control", context):
+        await message.reply_text("⛔ هذا الأمر خاص بالمالك أو من فُوّض له.")
+        return True
+    should_pause = command in ("ايقاف البوت", "إيقاف البوت")
+    chat_data(chat.id)["bot_paused"] = should_pause
+    save_data()
+    log_action(
+        chat.id, user,
+        "إيقاف البوت داخل المجموعة" if should_pause else "تشغيل البوت داخل المجموعة",
+    )
+    await message.reply_text(
+        "🛑 تم إيقاف جميع وظائف البوت بهذه المجموعة."
+        if should_pause else "✅ رجع PARADOX 404 للعمل بهذه المجموعة."
+    )
+    return True
+
+
 async def moderate(update, context):
     message = update.effective_message
     chat = update.effective_chat
@@ -7681,6 +7718,9 @@ async def moderate(update, context):
         return
 
     text = message.text or message.caption or ""
+    # الإيقاف الكامل يسبق كل وظائف نيكسوس؛ لا يبقى إلا أمر التشغيل/الإيقاف المخوّل.
+    if await handle_bot_pause_control(message, chat, user, context):
+        return
     # أوامر التفعيل والتعطيل تبقى متاحة حتى عندما يكون نيكسوس متوقفاً.
     if await handle_nexus_control(update, context):
         return
@@ -7997,8 +8037,7 @@ def finish_game(info, game_key):
     active_game_states(info).pop(game_key, None)
 
 
-async def start_game(chat_id, message, game, starter=None):
-    info = chat_data(chat_id)
+async def start_game(chat_id, message, game, starter=None):    info = chat_data(chat_id)
     states = active_game_states(info)
     # كل جولة تحصل على معرّف مستقل؛ يمكن تشغيل أكثر من نسخة من اللعبة
     # نفسها بالتوازي، وتُربط الإجابات/الأزرار برسالة الجولة المحددة.
@@ -8282,8 +8321,8 @@ async def game_callback(update, context):
     if not message or message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
         await query.answer("الألعاب تعمل داخل المجموعة فقط.", show_alert=True)
         return
-    if not nexus_is_enabled(message.chat.id):
-        await query.answer()
+    if not nexus_is_enabled(message.chat.id) or chat_data(message.chat.id).get("bot_paused", False):
+        await query.answer("البوت متوقف في هذه المجموعة.", show_alert=True)
         return
 
     action = query.data or ""
