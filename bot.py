@@ -6779,9 +6779,6 @@ def nexus_personality_summary(chat_id, user_id):
 
 
 async def nexus_undo_last_action(message, chat_id, user, context):
-    if not await is_admin(chat_id, user.id, context):
-        await message.reply_text("⛔ التراجع عن الإجراءات يحتاج صلاحية إدارة.")
-        return
     info = nexus_feature_defaults(chat_data(chat_id))
     raw_undo_stack = info.setdefault("nexus_undo_stack", [])
     undo_stack = [item for item in raw_undo_stack if isinstance(item, dict)]
