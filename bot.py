@@ -596,6 +596,7 @@ def chat_data(chat_id):
         "warnings", "muted", "banned", "restricted", "activity", "locks",
         "admin_permissions", "roles", "role_permissions", "nexus_member_profiles",
         "songs", "nexus_silenced_users", "game_scores", "game_states",
+        "restriction_restore", "nexus_owner_pending",
     )
     list_sections = (
         "delegates", "protection_exemptions", "allowed_links", "logs",
