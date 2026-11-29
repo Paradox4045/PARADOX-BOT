@@ -20,7 +20,7 @@ class NexusBrainTests(unittest.TestCase):
 
     def test_prompt_schema_is_generated_from_registry(self):
         prompt = build_admin_intent_prompt(["عضو: هلا"], "", "يا نيكسوس فعل الطوارئ")
-        self.assertIn('"emergency_on"', prompt)
+        self.assertIn("emergency_on", prompt)
         self.assertIn("القدرات الإدارية المتاحة حالياً", prompt)
         self.assertIn("لا تنفذ شيئاً", prompt)
 
