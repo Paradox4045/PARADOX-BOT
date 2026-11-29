@@ -765,6 +765,46 @@ async def delete_recent_messages(message, chat_id, actor, amount, context):
     )
 
 
+NEXUS_DELETE_REQUEST_TTL = 24 * 60 * 60
+NEXUS_DELETE_REQUEST_PROCESSING_TTL = 30 * 60
+NEXUS_DELETE_REQUEST_MAX_PENDING = 20
+
+
+def cleanup_pending_delete_requests(info, now=None):
+    """Expire old deletion requests and recover requests stuck in processing."""
+    current_time = int(time.time() if now is None else now)
+    pending = info.get("pending_delete_requests", [])
+    if not isinstance(pending, list):
+        info["pending_delete_requests"] = []
+        return True
+    retained = []
+    changed = False
+    for item in pending:
+        if not isinstance(item, dict):
+            changed = True
+            continue
+        try:
+            created_at = int(item.get("created_at", 0) or 0)
+        except (TypeError, ValueError):
+            created_at = 0
+        if created_at <= 0 or current_time - created_at > NEXUS_DELETE_REQUEST_TTL:
+            changed = True
+            continue
+        if item.get("status") == "processing":
+            try:
+                started_at = int(item.get("processing_started_at", created_at) or created_at)
+            except (TypeError, ValueError):
+                started_at = created_at
+            if current_time - started_at > NEXUS_DELETE_REQUEST_PROCESSING_TTL:
+                item["status"] = "pending"
+                item.pop("processing_started_at", None)
+                changed = True
+        retained.append(item)
+    if changed:
+        info["pending_delete_requests"] = retained
+    return changed
+
+
 async def handle_nexus_delete_request(message, chat_id, user, context, text):
     """Owner-approved, group-scoped deletion requests for NEXUS."""
     info = chat_data(chat_id)
@@ -785,6 +825,9 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
         ):
             pending_requests.insert(0, legacy_pending)
     info["pending_delete_request"] = None
+    if cleanup_pending_delete_requests(info):
+        save_data()
+    pending_requests = info["pending_delete_requests"]
     pending = pending_requests[0] if pending_requests else None
 
     # الموافقة النصية لا تُطبّق إلا على طلب واضح ومن مالك المجموعة الحالية.
@@ -850,6 +893,7 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
             return True
 
         pending["status"] = "processing"
+        pending["processing_started_at"] = int(time.time())
         save_data()
 
         deleted_ids = set()
@@ -943,6 +987,12 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
 
     if not message_ids:
         await message.reply_text("ما لگيت رسائل قابلة للحذف لهذا العضو خلال آخر 48 ساعة من سجل نيكسوس.")
+        return True
+
+    if len(pending_requests) >= NEXUS_DELETE_REQUEST_MAX_PENDING:
+        await message.reply_text(
+            "⏳ قائمة طلبات الحذف ممتلئة حالياً. انتظر معالجة طلب قديم أو انتهاء صلاحيته."
+        )
         return True
 
     new_request = {
@@ -3551,6 +3601,9 @@ async def import_data_backup(update, context):
         os.replace(temp_path, DATA_FILE)
         data = candidate
         rebuild_message_history()
+        spam_tracker.clear()
+        duplicate_tracker.clear()
+        raid_join_tracker.clear()
         await message.reply_text(
             "✅ تم استيراد النسخة الاحتياطية بنجاح وحفظ بيانات المجموعات."
         )
@@ -4586,6 +4639,66 @@ async def handle_extra_group_features(message, chat_id, user, key, context):
     return False
 
 
+async def expire_temporary_moderation(chat_id, now, context):
+    """Restore prior member permissions after temporary mutes and clear expired bans."""
+    info = chat_data(chat_id)
+    changed = False
+
+    for raw_user_id, record in list(info.get("muted", {}).items()):
+        if not isinstance(record, dict) or not record.get("temporary"):
+            continue
+        try:
+            until = int(record.get("until", 0) or 0)
+            user_id = int(raw_user_id)
+        except (TypeError, ValueError):
+            continue
+        if until <= 0 or until > int(now):
+            continue
+        try:
+            member = await context.bot.get_chat_member(chat_id, user_id)
+        except TelegramError:
+            logger.exception("Could not inspect expired temporary mute for %s", user_id)
+            continue
+        if member.status in ("left", "kicked", "administrator", "creator"):
+            info.setdefault("restriction_restore", {}).pop(str(user_id), None)
+            info["muted"].pop(str(user_id), None)
+            changed = True
+            continue
+        try:
+            await unmute_member(chat_id, user_id, context)
+        except TelegramError:
+            logger.exception("Could not restore permissions after temporary mute for %s", user_id)
+            continue
+        info["muted"].pop(str(user_id), None)
+        changed = True
+        log_action(chat_id, None, "انتهاء الكتم المؤقت", SimpleNamespace(id=user_id, full_name=record.get("name", "")))
+
+    for raw_user_id, record in list(info.get("banned", {}).items()):
+        if not isinstance(record, dict) or not record.get("temporary"):
+            continue
+        try:
+            until = int(record.get("until", 0) or 0)
+            user_id = int(raw_user_id)
+        except (TypeError, ValueError):
+            continue
+        if until <= 0 or until > int(now):
+            continue
+        try:
+            await context.bot.unban_chat_member(
+                chat_id, user_id, only_if_banned=True
+            )
+        except TelegramError:
+            logger.exception("Could not clear expired temporary ban for %s", user_id)
+            continue
+        info["banned"].pop(str(user_id), None)
+        changed = True
+        log_action(chat_id, None, "انتهاء الحظر المؤقت", SimpleNamespace(id=user_id, full_name=record.get("name", "")))
+
+    if changed:
+        save_data()
+    return changed
+
+
 async def scheduled_group_worker(application):
     last_recap_cleanup_at = 0
     while True:
@@ -4599,6 +4712,7 @@ async def scheduled_group_worker(application):
                 if not nexus_is_enabled(chat_id) or chat_data(chat_id).get("bot_paused", False):
                     continue
                 info = chat_data(chat_id)
+                await expire_temporary_moderation(chat_id, now, application)
                 due = [
                     item for item in list(info.get("scheduled_messages", []))
                     if int(item.get("due", now + 1)) <= now
