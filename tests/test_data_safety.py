@@ -73,6 +73,19 @@ class DataSafetyTests(unittest.TestCase):
         self.original_data = bot.data
         self.addCleanup(setattr, bot, "data", self.original_data)
 
+    def test_legacy_data_is_migrated_only_when_persistent_file_is_missing(self):
+        legacy = self.root / "paradox_data.json"
+        destination = self.root / "volume" / "paradox_data.json"
+        payload = {"chats": {"-1001": {}}, "bot_groups": {}, "settings": {}}
+        legacy.write_text(json.dumps(payload), encoding="utf-8")
+        with (
+            patch.object(bot, "DATA_FILE", destination),
+            patch.object(bot, "LEGACY_DATA_FILE", legacy),
+        ):
+            loaded = bot.load_data()
+        self.assertEqual(loaded["chats"], payload["chats"])
+        self.assertTrue(destination.exists())
+
     def test_corrupt_json_is_preserved_before_defaults_are_returned(self):
         data_file = self.root / "paradox_data.json"
         damaged = "{ this is not valid JSON"
@@ -243,6 +256,43 @@ class DataSafetyTests(unittest.TestCase):
         self.assertTrue(blocked)
         self.assertFalse(info["bot_paused"])
         message.reply_text.assert_awaited_once()
+
+    def test_paused_group_ignores_stop_command_and_only_allows_resume(self):
+        info = {"bot_paused": True}
+        message = SimpleNamespace(text="إيقاف البوت", reply_text=AsyncMock())
+        chat = SimpleNamespace(id=-1001)
+        user = SimpleNamespace(id=42)
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "has_permission", new=AsyncMock()) as permission,
+            patch.object(bot, "is_bot_owner", return_value=False),
+        ):
+            blocked = asyncio.run(bot.handle_bot_pause_control(
+                message, chat, user, SimpleNamespace()
+            ))
+        self.assertTrue(blocked)
+        self.assertTrue(info["bot_paused"])
+        permission.assert_not_awaited()
+        message.reply_text.assert_not_awaited()
+
+    def test_global_bot_owner_can_resume_paused_group(self):
+        info = {"bot_paused": True}
+        message = SimpleNamespace(text="تشغيل البوت", reply_text=AsyncMock())
+        chat = SimpleNamespace(id=-1001)
+        user = SimpleNamespace(id=123456789)
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "is_bot_owner", return_value=True),
+            patch.object(bot, "has_permission", new=AsyncMock()) as permission,
+            patch.object(bot, "save_data"),
+            patch.object(bot, "log_action"),
+        ):
+            blocked = asyncio.run(bot.handle_bot_pause_control(
+                message, chat, user, SimpleNamespace()
+            ))
+        self.assertTrue(blocked)
+        self.assertFalse(info["bot_paused"])
+        permission.assert_not_awaited()
 
     def test_unauthorized_user_cannot_resume_paused_group(self):
         info = {"bot_paused": True}
