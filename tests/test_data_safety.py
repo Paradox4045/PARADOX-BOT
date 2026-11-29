@@ -72,6 +72,7 @@ class OwnerActionExecutionTests(unittest.IsolatedAsyncioTestCase):
         target_user = SimpleNamespace(id=42, full_name="Member")
         info = {"muted": {}, "banned": {}, "warnings": {}}
         fake_bot = SimpleNamespace(
+            id=999,
             get_chat_member=AsyncMock(side_effect=[
                 SimpleNamespace(status="administrator", can_restrict_members=True),
                 SimpleNamespace(status="member", user=target_user),
@@ -100,6 +101,7 @@ class OwnerActionExecutionTests(unittest.IsolatedAsyncioTestCase):
         info = {"message_history": [{"id": 99, "date": 100, "user_id": 42}]}
         bot.group_message_history[-1001] = deque(info["message_history"])
         fake_bot = SimpleNamespace(
+            id=999,
             get_chat_member=AsyncMock(return_value=SimpleNamespace(
                 status="administrator", can_delete_messages=True
             )),
