@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 # Importing the bot must never start polling; keep its initial data path isolated.
@@ -125,6 +126,21 @@ class DataSafetyTests(unittest.TestCase):
         self.assertIsInstance(validated["settings"]["nexus_silenced_users"], dict)
 
 
+
+    def test_profile_command_accepts_only_exact_approved_forms(self):
+        self.assertEqual(bot.exact_profile_command("ا"), "ا")
+        self.assertEqual(bot.exact_profile_command("ايدي"), "ايدي")
+        self.assertIsNone(bot.exact_profile_command("أ"))
+        self.assertIsNone(bot.exact_profile_command("ا!"))
+        self.assertIsNone(bot.exact_profile_command("A"))
+        self.assertIsNone(bot.exact_profile_command("ايدي؟"))
+
+    def test_mention_count_includes_hidden_text_mentions(self):
+        message = SimpleNamespace(
+            entities=[SimpleNamespace(type="text_mention")],
+            caption_entities=[],
+        )
+        self.assertEqual(bot.count_message_mentions(message, "@one @two"), 3)
 
 class BackgroundTaskLifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_scheduled_worker_is_cancelled_during_post_stop(self):
