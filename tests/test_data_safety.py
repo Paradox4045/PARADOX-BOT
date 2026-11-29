@@ -124,6 +124,27 @@ class DataSafetyTests(unittest.TestCase):
         self.original_data = bot.data
         self.addCleanup(setattr, bot, "data", self.original_data)
 
+    def test_restored_message_history_discards_malformed_records(self):
+        bot.data = {
+            "chats": {
+                "-1001": {
+                    "message_history": [
+                        {"id": "12", "date": "10.5", "user_id": "42"},
+                        {"id": "bad", "date": "11"},
+                        {"id": 13, "date": "invalid"},
+                        None,
+                    ]
+                }
+            },
+            "bot_groups": {},
+            "settings": {},
+        }
+        bot.rebuild_message_history(-1001)
+        history = list(bot.group_message_history[-1001])
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["id"], 12)
+        self.assertEqual(history[0]["date"], 10.5)
+
     def test_group_restore_rebuilds_only_target_history_and_clears_its_trackers(self):
         target = "-1001"
         other = "-1002"
