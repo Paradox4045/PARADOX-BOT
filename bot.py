@@ -17,6 +17,7 @@ from collections import defaultdict, deque
 import requests
 
 from nexus_ai_failover import first_valid_response
+from nexus_owner_approval import decision_for_text, select_pending
 
 from telegram import (
     Update, ChatPermissions, InlineKeyboardButton,
@@ -755,10 +756,32 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
     info["pending_delete_request"] = None
     pending = pending_requests[0] if pending_requests else None
 
-    # موافقة/رفض المالك يعالج أقدم طلب أولاً، وتبقى بقية الطلبات بانتظار دورها.
-    if normalized in ("موافق", "رفض"):
+    # الموافقة النصية لا تُطبّق إلا على طلب واضح ومن مالك المجموعة الحالية.
+    decision = decision_for_text(text)
+    if decision:
         if not pending:
             return False
+        command_pending = _nexus_owner_pending_map(chat_id)
+        reply_to_id = (
+            message.reply_to_message.message_id
+            if message.reply_to_message else None
+        )
+        if command_pending:
+            if reply_to_id is None:
+                await message.reply_text(
+                    "⏳ يوجد طلب إداري آخر معلّق. رد على رسالة الطلب الذي تقصده بكلمة «موافق» أو «أرفض»."
+                )
+                return True
+            command_match = select_pending(command_pending, reply_to_id)
+            if command_match:
+                return False
+        if reply_to_id is not None:
+            matching_delete = (
+                str(pending.get("approval_message_id", "")) == str(reply_to_id)
+                or str(pending.get("source_message_id", "")) == str(reply_to_id)
+            )
+            if not matching_delete:
+                return False
         if not await is_group_owner(chat_id, user.id, context):
             await message.reply_text("⛔ الموافقة أو الرفض على طلب الحذف من صلاحية مالك هذه المجموعة فقط.")
             return True
@@ -767,7 +790,7 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
             await message.reply_text("⏳ طلب الحذف قيد المعالجة بالفعل.")
             return True
 
-        if normalized == "رفض":
+        if decision == "reject":
             pending_requests.pop(0)
             save_data()
             await message.reply_text("🛑 تم رفض أقدم طلب حذف وإلغاؤه. ما حذفت أي رسالة.")
@@ -897,6 +920,7 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
         "target_name": str(target_name)[:120],
         "requested_by": int(user.id),
         "requested_by_name": str(user.full_name)[:120],
+        "source_message_id": int(message.message_id),
         "message_ids": message_ids,
         "created_at": int(now),
     }
@@ -931,16 +955,18 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
         if owner_user and owner_user.username
         else "مالك المجموعة (لا يوجد username ظاهر)"
     )
-    await message.reply_text(
+    sent = await message.reply_text(
         "📝 وصل طلب حذف الرسائل.\n"
         f"🔔 {owner_tag}\n"
         f"👤 العضو: {target_name}\n"
         f"📨 عدد الرسائل المحددة: {len(message_ids)}\n"
         f"🔐 بانتظار موافقة مالك المجموعة (ترتيب الطلب: {len(pending_requests)}).\n"
         "تُعالج الطلبات حسب أسبقية وصولها.\n"
-        "للتنفيذ يكتب المالك: موافق (لأقدم طلب)\n"
-        "للإلغاء يكتب: رفض (لأقدم طلب)"
+        "للتنفيذ يكتب المالك: موافق\n"
+        "للإلغاء يكتب: أرفض"
     )
+    new_request["approval_message_id"] = int(sent.message_id)
+    save_data()
     return True
 
 
@@ -7318,19 +7344,14 @@ async def nexus_owner_command_brain(update, context):
         "summary": label,
     }
     save_data()
-    keyboard = InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton("✅ موافقة وتنفيذ", callback_data=f"nxo:yes:{message.message_id}"),
-            InlineKeyboardButton("❌ رفض", callback_data=f"nxo:no:{message.message_id}"),
-        ],
-        [InlineKeyboardButton("✏️ تعديل الطلب", callback_data=f"nxo:edit:{message.message_id}")],
-    ])
-    await message.reply_text(
+    sent = await message.reply_text(
         "🧠 هذا اللي فهمته من طلبك:\n\n"
         f"• الإجراء: {label}\n• العضو: {target_name} (ID: {target_id})\n\n"
-        "ما راح أنفّذ إلا بعد موافقتك على نفس التفاصيل.",
-        reply_markup=keyboard,
+        "ما راح أنفّذ إلا بعد موافقة مالك هذه المجموعة.\n"
+        "للتنفيذ اكتب: موافق\nللإلغاء اكتب: أرفض"
     )
+    pending_map[request_key]["proposal_message_id"] = sent.message_id
+    save_data()
     return True
 
 
@@ -7349,8 +7370,8 @@ async def nexus_owner_command_callback(update, context):
     if not pending:
         await query.answer("هذا الطلب انتهى أو لا يخصك.", show_alert=True)
         return
-    if user.id != pending.get("owner_id") or not await is_group_owner(chat.id, user.id, context):
-        await query.answer("الموافقة متاحة لمالك المجموعة الذي أنشأ الطلب فقط.", show_alert=True)
+    if not await is_group_owner(chat.id, user.id, context):
+        await query.answer("الموافقة متاحة لمالك هذه المجموعة فقط.", show_alert=True)
         return
     if int(time.time()) - int(pending.get("created", 0)) > NEXUS_OWNER_PENDING_TTL:
         pending_map.pop(parts[2], None)
@@ -7418,6 +7439,96 @@ async def nexus_owner_command_callback(update, context):
     await query.answer("تم التنفيذ.")
 
 
+
+async def handle_nexus_owner_text_approval(message, chat, user, context, text):
+    """نفّذ أو ألغِ طلب نيكسوس المعلّق بعد قرار نصّي من مالك المجموعة الحالية."""
+    decision = decision_for_text(text)
+    if not decision:
+        return False
+
+    pending_map = _nexus_owner_pending_map(chat.id)
+    if not pending_map:
+        return False
+
+    if not await is_group_owner(chat.id, user.id, context):
+        await message.reply_text("⛔ الموافقة أو الرفض على طلب نيكسوس من صلاحية مالك هذه المجموعة فقط.")
+        return True
+
+    reply_to_id = (
+        message.reply_to_message.message_id
+        if message.reply_to_message else None
+    )
+    delete_requests = chat_data(chat.id).get("pending_delete_requests", [])
+    if reply_to_id is not None:
+        selected = select_pending(pending_map, reply_to_id)
+        if not selected:
+            # Let the separate group-deletion approval handler match its own prompt.
+            return False
+    else:
+        if delete_requests:
+            await message.reply_text(
+                "⏳ يوجد طلب حذف وطلب إداري معلّقان. رد على رسالة الطلب المقصود بكلمة «موافق» أو «أرفض»."
+            )
+            return True
+        selected = select_pending(pending_map)
+        if not selected:
+            await message.reply_text(
+                "⏳ عندي أكثر من طلب إداري معلّق. رد على رسالة تفاصيل الطلب بكلمة «موافق» أو «أرفض»."
+            )
+            return True
+
+    request_key, pending = selected
+    if decision == "reject":
+        pending_map.pop(request_key, None)
+        save_data()
+        await message.reply_text("🛑 تم رفض الطلب. ما نفّذت أي إجراء.")
+        return True
+
+    try:
+        action = pending["action"]
+        if action in ("mute", "unmute", "ban"):
+            bot_member = await context.bot.get_chat_member(chat.id, context.bot.id)
+            if bot_member.status not in ("administrator", "creator"):
+                raise TelegramError("Bot is not an administrator")
+            target_member = await context.bot.get_chat_member(chat.id, int(pending["target_id"]))
+            if target_member.status in ("administrator", "creator", "left", "kicked"):
+                raise TelegramError("Target is not eligible")
+            if action == "mute":
+                until = __import__("datetime").datetime.now(__import__("datetime").timezone.utc) + timedelta(seconds=int(pending["duration"]))
+                await context.bot.restrict_chat_member(
+                    chat_id=chat.id, user_id=int(pending["target_id"]),
+                    permissions=ChatPermissions(can_send_messages=False),
+                    until_date=until, use_independent_chat_permissions=True,
+                )
+            elif action == "unmute":
+                await unmute_member(chat.id, int(pending["target_id"]), context)
+            elif action == "ban":
+                await context.bot.ban_chat_member(chat.id, int(pending["target_id"]))
+        elif action == "delete_last":
+            bot_member = await context.bot.get_chat_member(chat.id, context.bot.id)
+            if bot_member.status not in ("administrator", "creator") or not getattr(bot_member, "can_delete_messages", False):
+                raise TelegramError("Bot cannot delete messages")
+            await context.bot.delete_message(chat.id, int(pending["target_id"]))
+        elif action in ("emergency_on", "emergency_off"):
+            chat_data(chat.id)["nexus_emergency_mode"] = action == "emergency_on"
+            save_data()
+        else:
+            raise TelegramError("Unsupported action")
+    except Exception as error:
+        logger.warning("NEXUS owner text-approved action failed: %s", type(error).__name__)
+        pending_map.pop(request_key, None)
+        save_data()
+        await message.reply_text("❌ ما كدرت أنفّذ الطلب. تحقق من صلاحيات البوت وحالة العضو.")
+        return True
+
+    pending_map.pop(request_key, None)
+    save_data()
+    await message.reply_text(
+        f"✅ تم تنفيذ الإجراء الموافق عليه: {pending.get('summary', 'الطلب')}."
+    )
+    return True
+
+
 async def moderate(update, context):
     message = update.effective_message
     chat = update.effective_chat
@@ -7432,6 +7543,8 @@ async def moderate(update, context):
         return
 
     text = message.text or message.caption or ""
+    if await handle_nexus_owner_text_approval(message, chat, user, context, text):
+        return
     if await nexus_owner_command_brain(update, context):
         return
     if await handle_nexus_control(update, context):
@@ -7472,7 +7585,7 @@ async def moderate(update, context):
                 return
 
 
-    # معالجة طلبات الحذف وموافقة مالك البوت قبل أوامر المجموعة والذكاء الاصطناعي.
+    # معالجة طلبات الحذف وموافقات مالك المجموعة قبل أوامر المجموعة والذكاء الاصطناعي.
     if await handle_nexus_delete_request(message, chat.id, user, context, text):
         return
 
