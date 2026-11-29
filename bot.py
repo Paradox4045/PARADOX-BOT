@@ -6778,6 +6778,14 @@ def nexus_personality_summary(chat_id, user_id):
     )
 
 
+def is_reversible_sanction_action(action):
+    """Return true only for original sanctions, never for their reversal logs."""
+    value = str(action or "").strip()
+    return value.startswith(("إنذار", "انذار", "كتم", "حظر")) and not value.startswith(
+        "تراجع عن إجراء:"
+    )
+
+
 async def nexus_undo_last_action(message, chat_id, user, context):
     info = nexus_feature_defaults(chat_data(chat_id))
     raw_undo_stack = info.setdefault("nexus_undo_stack", [])
@@ -6806,9 +6814,7 @@ async def nexus_undo_last_action(message, chat_id, user, context):
         action = str(item.get("action", "")).strip()
         # Match sanction events only; never select their inverse actions such as
         # "فك الكتم" or "إزالة إنذار" as a new action to undo.
-        if not action.startswith(("إنذار", "انذار", "كتم", "حظر")):
-            return False
-        if action.startswith("تراجع عن إجراء:"):
+        if not is_reversible_sanction_action(action):
             return False
         try:
             target_id = int(item.get("target_id", 0) or 0)
