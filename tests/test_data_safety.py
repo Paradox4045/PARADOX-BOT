@@ -127,6 +127,31 @@ class DataSafetyTests(unittest.TestCase):
 
 
 
+    def test_pending_delete_queue_expires_old_items_and_recovers_stuck_items(self):
+        now = 2_000_000
+        info = {
+            "pending_delete_requests": [
+                {"created_at": now - 25 * 3600, "status": "pending"},
+                {
+                    "created_at": now - 60,
+                    "processing_started_at": now - 31 * 60,
+                    "status": "processing",
+                },
+                {"created_at": now - 120, "status": "pending"},
+            ]
+        }
+        self.assertTrue(bot.cleanup_pending_delete_requests(info, now))
+        self.assertEqual(len(info["pending_delete_requests"]), 2)
+        self.assertEqual(info["pending_delete_requests"][0]["status"], "pending")
+        self.assertNotIn("processing_started_at", info["pending_delete_requests"][0])
+
+    def test_role_hierarchy_rejects_equal_or_higher_assignments(self):
+        self.assertFalse(bot.role_assignment_allowed("supervisor", None, "supervisor"))
+        self.assertFalse(bot.role_assignment_allowed("supervisor", None, "admin"))
+        self.assertFalse(bot.role_assignment_allowed("supervisor", "supervisor", "assistant"))
+        self.assertTrue(bot.role_assignment_allowed("supervisor", None, "assistant"))
+        self.assertTrue(bot.role_assignment_allowed("owner", None, "observer"))
+
     def test_bot_pause_command_accepts_only_stop_and_start(self):
         self.assertEqual(bot.bot_pause_command("إيقاف البوت"), "إيقاف البوت")
         self.assertEqual(bot.bot_pause_command("/تشغيل البوت"), "تشغيل البوت")
