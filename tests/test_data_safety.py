@@ -286,6 +286,21 @@ class DataSafetyTests(unittest.TestCase):
         self.assertEqual(loaded["chats"], payload["chats"])
         self.assertTrue(destination.exists())
 
+    def test_application_builder_registers_group_and_callback_handlers(self):
+        app = bot.build_application("123456:" + ("A" * 35))
+        handlers = [
+            handler
+            for group_handlers in app.handlers.values()
+            for handler in group_handlers
+        ]
+        callbacks = {handler.callback for handler in handlers}
+        self.assertIn(bot.start, callbacks)
+        self.assertIn(bot.moderate, callbacks)
+        self.assertIn(bot.game_callback, callbacks)
+        self.assertIn(bot.menu_callback, callbacks)
+        self.assertIn(bot.nexus_owner_command_callback, callbacks)
+        self.assertIn(bot.error_handler, app.error_handlers.values())
+
     def test_corrupt_json_is_preserved_before_defaults_are_returned(self):
         data_file = self.root / "paradox_data.json"
         damaged = "{ this is not valid JSON"
