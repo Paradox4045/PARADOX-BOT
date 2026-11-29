@@ -448,6 +448,23 @@ def load_data():
 data = load_data()
 
 
+def clean_message_history_item(item):
+    """Validate and normalize persisted message-history records before use."""
+    if not isinstance(item, dict):
+        return None
+    try:
+        message_id = int(item.get("id", 0) or 0)
+        timestamp = float(item.get("date", 0) or 0)
+    except (TypeError, ValueError):
+        return None
+    if message_id <= 0 or timestamp <= 0:
+        return None
+    cleaned = dict(item)
+    cleaned["id"] = message_id
+    cleaned["date"] = timestamp
+    return cleaned
+
+
 def rebuild_message_history(chat_id=None):
     """يعيد بناء سجل الرسائل المؤقت لكل المجموعات أو لمجموعة محددة بعد الاستعادة."""
     if chat_id is None:
@@ -465,12 +482,12 @@ def rebuild_message_history(chat_id=None):
             continue
         history = info.get("message_history", []) if isinstance(info, dict) else []
         if isinstance(history, list):
+            cleaned_history = [
+                cleaned for item in history[-DELETE_TRACK_LIMIT:]
+                if (cleaned := clean_message_history_item(item)) is not None
+            ]
             group_message_history[chat_id] = deque(
-                (
-                    item for item in history[-DELETE_TRACK_LIMIT:]
-                    if isinstance(item, dict)
-                    and "id" in item and "date" in item
-                ),
+                cleaned_history,
                 maxlen=DELETE_TRACK_LIMIT,
             )
 
@@ -726,11 +743,15 @@ async def delete_recent_messages(message, chat_id, actor, amount, context):
     now = time.time()
     history = group_message_history[chat_id]
 
-    candidates = [
-        item for item in reversed(history)
-        if item["id"] != message.message_id
-        and 0 <= now - item["date"] < DELETE_MAX_AGE
-    ]
+    candidates = []
+    for raw_item in reversed(history):
+        item = clean_message_history_item(raw_item)
+        if (
+            item
+            and item["id"] != message.message_id
+            and 0 <= now - item["date"] < DELETE_MAX_AGE
+        ):
+            candidates.append(item)
 
     deleted_ids = set()
     deleted_count = 0
@@ -958,13 +979,16 @@ async def handle_nexus_delete_request(message, chat_id, user, context, text):
 
     history = list(group_message_history[chat_id])
     now = time.time()
-    eligible = [
-        item for item in history
-        if isinstance(item, dict)
-        and item.get("user_id") is not None
-        and str(item.get("user_id")).isdigit()
-        and 0 <= now - float(item.get("date", 0)) < DELETE_MAX_AGE
-    ]
+    eligible = []
+    for raw_item in history:
+        item = clean_message_history_item(raw_item)
+        if (
+            item
+            and item.get("user_id") is not None
+            and str(item.get("user_id")).isdigit()
+            and 0 <= now - item["date"] < DELETE_MAX_AGE
+        ):
+            eligible.append(item)
 
     if self_request:
         target_id = user.id
@@ -7790,12 +7814,15 @@ async def nexus_owner_command_brain(update, context):
             return True
     elif action == "delete_last":
         history = list(group_message_history[chat.id])
-        candidates = [
-            item for item in reversed(history)
-            if isinstance(item, dict)
-            and item.get("id") != message.message_id
-            and 0 <= time.time() - float(item.get("date", 0) or 0) < DELETE_MAX_AGE
-        ]
+        candidates = []
+        for raw_item in reversed(history):
+            item = clean_message_history_item(raw_item)
+            if (
+                item
+                and item["id"] != message.message_id
+                and 0 <= time.time() - item["date"] < DELETE_MAX_AGE
+            ):
+                candidates.append(item)
 
         # A reply is the strongest target reference; never silently replace
         # a requested member/message with somebody else's latest post.
