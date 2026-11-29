@@ -127,6 +127,12 @@ class DataSafetyTests(unittest.TestCase):
 
 
 
+    def test_bot_pause_command_accepts_only_stop_and_start(self):
+        self.assertEqual(bot.bot_pause_command("إيقاف البوت"), "إيقاف البوت")
+        self.assertEqual(bot.bot_pause_command("/تشغيل البوت"), "تشغيل البوت")
+        self.assertIsNone(bot.bot_pause_command("تفعيل نيكسوس"))
+        self.assertIsNone(bot.bot_pause_command("تشغيل الذكاء"))
+
     def test_profile_command_accepts_only_exact_approved_forms(self):
         self.assertEqual(bot.exact_profile_command("ا"), "ا")
         self.assertEqual(bot.exact_profile_command("ايدي"), "ايدي")
