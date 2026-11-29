@@ -999,7 +999,6 @@ async def get_member(chat_id, user_id, context):
         return await context.bot.get_chat_member(chat_id, user_id)
     except TelegramError:        return None
 
-
 def assigned_role(chat_id, user_id):
     record = chat_data(chat_id)["roles"].get(str(user_id), {})
     return record.get("role") if isinstance(record, dict) else None
@@ -1997,8 +1996,7 @@ async def render_statistics_section(chat_id, section, context):
                 if member_user.username:
                     display_name = f"@{member_user.username}"
                 else:                    display_name = member_user.full_name
-            except (TelegramError, ValueError, TypeError):
-                display_name = None
+            except (TelegramError, ValueError, TypeError):                display_name = None
             if not display_name:
                 display_name = f"عضو غير متاح ({uid})"
             rows.append(f"• {display_name} — عدد الإنذارات: {count}")
@@ -2997,8 +2995,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.edit_message_text(
             "⭐ نظام السمعة والتقييم\n\n"
             "النظام يعمل لكل مجموعة بصورة مستقلة: نقاط السمعة، مكافأة تحدي اليوم، وأوسمة تُحسب من النشاط والسمعة والانتصارات. "
-            "الأوامر: السمعة، نقاط سمعتي، إنجازاتي، إنجازات المجموعة (للإدارة).\n\n"
-            "✅ الحالة: متاح — استخدم الأوامر أعلاه.",
+            "الأوامر: السمعة، نقاط سمعتي، إنجازاتي، إنجازات المجموعة (للإدارة).\n\n"            "✅ الحالة: متاح — استخدم الأوامر أعلاه.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("⬅️ رجوع إلى إدارة الأعضاء", callback_data="members_menu")],
                 [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
@@ -3997,8 +3994,7 @@ def _search_jamendo_audio(query):
         timeout=(8, 20),
     )
     response.raise_for_status()
-    payload = response.json()
-    headers = payload.get("headers", {})
+    payload = response.json()    headers = payload.get("headers", {})
     if headers.get("status") != "success":
         raise RuntimeError(headers.get("error_message") or "JAMENDO_API_FAILED")
 
@@ -4078,7 +4074,9 @@ async def add_song(update, context):
     user = update.effective_user
     if not message or not chat or not user:
         return
-    if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and not nexus_is_enabled(chat.id):
+    if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and (
+        not nexus_is_enabled(chat.id) or chat_data(chat.id).get("bot_paused", False)
+    ):
         return
     if not await is_group_owner(chat.id, user.id, context):
         await message.reply_text("⛔ إضافة الأغاني للمكتبة خاصة بمالك المجموعة.")
@@ -4111,7 +4109,9 @@ async def delete_song(update, context):
     user = update.effective_user
     if not message or not chat or not user:
         return
-    if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and not nexus_is_enabled(chat.id):
+    if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and (
+        not nexus_is_enabled(chat.id) or chat_data(chat.id).get("bot_paused", False)
+    ):
         return
     if not await is_group_owner(chat.id, user.id, context):
         await message.reply_text("⛔ حذف أغاني المكتبة خاص بمالك المجموعة.")
@@ -4606,6 +4606,8 @@ async def scheduled_group_worker(application):
             try:
                 chat_id = int(raw_chat_id)
                 info = chat_data(chat_id)
+                if info.get("bot_paused", False) or not nexus_is_enabled(chat_id):
+                    continue
                 if info.get("auto_backup_enabled", False) and int(info.get("next_auto_backup_at", 0)) <= now:
                     create_group_backup(chat_id, automatic=True)
                     info["next_auto_backup_at"] = now + 86400
@@ -4997,8 +4999,7 @@ async def handle_group_text_commands(update, context):
         await message.reply_text(body)
         return True
 
-    if key in ("المشرفون", "المشرفين"):
-        if not await require_permission(
+    if key in ("المشرفون", "المشرفين"):        if not await require_permission(
             message, chat.id, user, "stats", context
         ):
             return True
@@ -5997,8 +5998,7 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
         return True
 
 async def monitor_group_joins(update, context):
-    """يرصد دفعات الانضمام السريعة ويبلغ المجموعة دون تنفيذ عقوبة تلقائية."""
-    member_update = update.chat_member
+    """يرصد دفعات الانضمام السريعة ويبلغ المجموعة دون تنفيذ عقوبة تلقائية."""    member_update = update.chat_member
     chat = update.effective_chat
     if not member_update or not chat:
         return
@@ -6997,8 +6997,7 @@ async def show_member_profile(message, chat_id, requester, context):
     rank = next(
         (index for index, (member_id, _) in enumerate(ordered, 1) if member_id == uid),
         None,
-    )
-    percentage = (count / total * 100) if total else 0.0
+    )    percentage = (count / total * 100) if total else 0.0
 
     role = assigned_role(chat_id, target.id)
     role_label = ROLE_INFO.get(role, ("", ""))[1] if role in ROLE_INFO else ""
@@ -7997,8 +7996,7 @@ async def send_game_win_message(message, points, context):
     """رسالة فوز موحدة لكل الألعاب، مع حذف تلقائي بعد 15 ثانية."""
     sent = await message.reply_text(
         f"🎉 مبروك! فزت وحصلت على {points} نقطة ⭐"
-    )
-    context.application.create_task(delete_game_win_message(sent))
+    )    context.application.create_task(delete_game_win_message(sent))
 
 
 def game_score(chat_id, user, points=1):
@@ -8453,7 +8451,9 @@ async def grant_unmute(update, context):
     user = update.effective_user
     if not message or not chat or not user:
         return
-    if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and not nexus_is_enabled(chat.id):
+    if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and (
+        not nexus_is_enabled(chat.id) or chat_data(chat.id).get("bot_paused", False)
+    ):
         return
     if not await is_group_owner(chat.id, user.id, context):
         await message.reply_text("⛔ هذا الأمر خاص بمالك المجموعة.")
@@ -8485,7 +8485,9 @@ async def revoke_unmute(update, context):
     user = update.effective_user
     if not message or not chat or not user:
         return
-    if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and not nexus_is_enabled(chat.id):
+    if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and (
+        not nexus_is_enabled(chat.id) or chat_data(chat.id).get("bot_paused", False)
+    ):
         return
     if not await is_group_owner(chat.id, user.id, context):
         await message.reply_text("⛔ هذا الأمر خاص بمالك المجموعة.")
