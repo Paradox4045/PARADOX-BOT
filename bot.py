@@ -19,7 +19,7 @@ import requests
 from nexus_ai_failover import first_valid_response
 from nexus_owner_approval import decision_for_text, select_pending
 from nexus_brain import (
-    admin_capability_manifest, allowed_admin_actions,
+    allowed_admin_actions,
     build_admin_intent_prompt, build_cognitive_guidance,
 )
 
