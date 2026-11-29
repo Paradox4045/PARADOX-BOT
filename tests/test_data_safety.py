@@ -299,7 +299,7 @@ class DataSafetyTests(unittest.TestCase):
         self.assertIn(bot.game_callback, callbacks)
         self.assertIn(bot.menu_callback, callbacks)
         self.assertIn(bot.nexus_owner_command_callback, callbacks)
-        self.assertIn(bot.error_handler, app.error_handlers.values())
+        self.assertIn(bot.error_handler, app.error_handlers)
 
     def test_corrupt_json_is_preserved_before_defaults_are_returned(self):
         data_file = self.root / "paradox_data.json"
