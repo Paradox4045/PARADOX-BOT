@@ -242,6 +242,24 @@ class DataSafetyTests(unittest.TestCase):
     def test_temporary_moderation_expiry_helper_is_available(self):
         self.assertTrue(callable(bot.expire_temporary_moderation))
 
+    def test_abandoned_game_rounds_expire_and_legacy_rounds_get_timestamps(self):
+        now = 2_000_000
+        info = {
+            "game_states": {
+                "old": {"type": "number", "created_at": now - bot.GAME_STATE_TTL_SECONDS - 1},
+                "fresh": {"type": "quiz", "created_at": now - 60},
+                "legacy": {"type": "word"},
+            }
+        }
+        expired = bot.cleanup_expired_game_states(info, now)
+        self.assertEqual(expired, 1)
+        self.assertNotIn("old", info["game_states"])
+        self.assertIn("fresh", info["game_states"])
+        self.assertEqual(info["game_states"]["legacy"]["created_at"], now)
+
+    def test_game_state_limit_is_finite(self):
+        self.assertEqual(bot.MAX_ACTIVE_GAME_STATES, 20)
+
     def test_pending_delete_queue_expires_old_items_and_recovers_stuck_items(self):
         now = 2_000_000
         info = {
