@@ -1677,6 +1677,19 @@ async def can_manage_panel(chat_id, user_id, context):
     )
 
 
+def role_assignment_allowed(actor_role, target_role, new_role):
+    """Apply the strict internal-rank hierarchy before assigning a role."""
+    if actor_role not in ROLE_ORDER or new_role not in ROLE_ORDER:
+        return False
+    actor_level = ROLE_ORDER.index(actor_role)
+    new_level = ROLE_ORDER.index(new_role)
+    if actor_role != "owner" and actor_level >= new_level:
+        return False
+    if target_role in ROLE_ORDER and actor_level >= ROLE_ORDER.index(target_role):
+        return False
+    return True
+
+
 async def show_role_assignment(message, chat_id, actor, target, role, context):
     if role not in ROLE_ORDER:
         return
@@ -1698,13 +1711,7 @@ async def show_role_assignment(message, chat_id, actor, target, role, context):
 
     actor_role = "owner" if await is_group_owner(chat_id, actor.id, context) else assigned_role(chat_id, actor.id)
     target_role = assigned_role(chat_id, target.id)
-    actor_level = ROLE_ORDER.index(actor_role) if actor_role in ROLE_ORDER else 99
-    target_level = ROLE_ORDER.index(target_role) if target_role in ROLE_ORDER else 99
-    new_level = ROLE_ORDER.index(role)
-    if (
-        (actor_role != "owner" and actor_level >= new_level)
-        or (target_role in ROLE_ORDER and actor_level >= target_level)
-    ):
+    if not role_assignment_allowed(actor_role, target_role, role):
         await message.reply_text("⛔ ما تگدر تمنح رتبة مساوية أو أعلى من رتبتك، ولا تعدّل رتبة مساوية/أعلى منك.")
         return
 
