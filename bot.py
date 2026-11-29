@@ -7950,6 +7950,98 @@ async def nexus_owner_command_brain(update, context):
     return True
 
 
+async def execute_nexus_owner_action(chat_id, pending, context, actor):
+    """Single execution path for callback/text approvals; keeps logs and state aligned."""
+    action = str(pending.get("action", ""))
+    info = chat_data(chat_id)
+
+    if action in ("mute", "unmute", "ban"):
+        bot_member = await context.bot.get_chat_member(chat_id, context.bot.id)
+        if bot_member.status not in ("administrator", "creator"):
+            raise TelegramError("Bot is not an administrator")
+        if (
+            bot_member.status != "creator"
+            and not getattr(bot_member, "can_restrict_members", False)
+        ):
+            raise TelegramError("Bot cannot restrict members")
+
+        target_id = int(pending["target_id"])
+        target_member = await context.bot.get_chat_member(chat_id, target_id)
+        if not is_active_group_member(target_member):
+            raise TelegramError("Target is not an active group member")
+        if target_member.status in ("administrator", "creator"):
+            raise TelegramError("Target is a Telegram administrator")
+        target_user = target_member.user
+        target_name = str(pending.get("target_name") or target_user.full_name)
+
+        if action == "mute":
+            duration = int(pending.get("duration", 3600))
+            if not 60 <= duration <= 30 * 86400:
+                raise ValueError("Invalid temporary mute duration")
+            until_timestamp = int(time.time()) + duration
+            until_date = __import__("datetime").datetime.fromtimestamp(
+                until_timestamp, __import__("datetime").timezone.utc
+            )
+            permissions = ChatPermissions(**{
+                field: False for field in RESTRICTED_PERMISSION_FIELDS
+            })
+            await restrict_member_safely(
+                chat_id, target_id, permissions, context, until_date=until_date
+            )
+            info["muted"][str(target_id)] = {
+                "name": target_name,
+                "until": until_timestamp,
+                "temporary": True,
+            }
+            log_action(chat_id, actor, "كتم مؤقت", target_user)
+        elif action == "unmute":
+            await unmute_member(chat_id, target_id, context)
+            info["muted"].pop(str(target_id), None)
+            info["warnings"].pop(str(target_id), None)
+            log_action(chat_id, actor, "فك الكتم", target_user)
+        else:
+            await context.bot.ban_chat_member(chat_id, target_id)
+            info["banned"][str(target_id)] = {"name": target_name}
+            log_action(chat_id, actor, "حظر", target_user)
+        save_data()
+        return
+
+    if action == "delete_last":
+        bot_member = await context.bot.get_chat_member(chat_id, context.bot.id)
+        if (
+            bot_member.status not in ("administrator", "creator")
+            or not getattr(bot_member, "can_delete_messages", False)
+        ):
+            raise TelegramError("Bot cannot delete messages")
+        message_id = int(pending["target_id"])
+        await context.bot.delete_message(chat_id, message_id)
+        history = group_message_history[chat_id]
+        cleaned_history = [
+            cleaned for raw_item in history
+            if (cleaned := clean_message_history_item(raw_item)) is not None
+        ]
+        group_message_history[chat_id] = deque(
+            (item for item in cleaned_history if item["id"] != message_id),
+            maxlen=DELETE_TRACK_LIMIT,
+        )
+        info["message_history"] = list(group_message_history[chat_id])
+        log_action(chat_id, actor, f"حذف رسالة نيكسوس رقم {message_id}")
+        save_data()
+        return
+
+    if action in ("emergency_on", "emergency_off"):
+        enabled = action == "emergency_on"
+        info["nexus_emergency_mode"] = enabled
+        log_action(
+            chat_id, actor,
+            "تفعيل وضع الطوارئ" if enabled else "إيقاف وضع الطوارئ",
+        )
+        save_data()
+        return
+
+    raise TelegramError("Unsupported action")
+
+
 async def nexus_owner_command_callback(update, context):
     query = update.callback_query
     user = query.from_user
@@ -8004,35 +8096,7 @@ async def nexus_owner_command_callback(update, context):
     pending["execution_started"] = int(time.time())
     save_data()
     try:
-        action = pending["action"]
-        if action in ("mute", "unmute", "ban"):
-            bot_member = await context.bot.get_chat_member(chat.id, context.bot.id)
-            if bot_member.status not in ("administrator", "creator"):
-                raise TelegramError("Bot is not an administrator")
-            target_member = await context.bot.get_chat_member(chat.id, int(pending["target_id"]))
-            if target_member.status in ("administrator", "creator", "left", "kicked"):
-                raise TelegramError("Target is not eligible")
-            if action == "mute":
-                until = __import__("datetime").datetime.now(__import__("datetime").timezone.utc) + timedelta(seconds=int(pending["duration"]))
-                await restrict_member_safely(
-                    chat.id, int(pending["target_id"]),
-                    ChatPermissions(can_send_messages=False), context,
-                    until_date=until,
-                )
-            elif action == "unmute":
-                await unmute_member(chat.id, int(pending["target_id"]), context)
-            elif action == "ban":
-                await context.bot.ban_chat_member(chat.id, int(pending["target_id"]))
-        elif action == "delete_last":
-            bot_member = await context.bot.get_chat_member(chat.id, context.bot.id)
-            if bot_member.status not in ("administrator", "creator") or not getattr(bot_member, "can_delete_messages", False):
-                raise TelegramError("Bot cannot delete messages")
-            await context.bot.delete_message(chat.id, int(pending["target_id"]))
-        elif action in ("emergency_on", "emergency_off"):
-            chat_data(chat.id)["nexus_emergency_mode"] = action == "emergency_on"
-            save_data()
-        else:
-            raise TelegramError("Unsupported action")
+        await execute_nexus_owner_action(chat.id, pending, context, user)
     except Exception as error:
         logger.warning("NEXUS owner action failed: %s", type(error).__name__)
         pending_map.pop(parts[2], None)
@@ -8098,35 +8162,7 @@ async def handle_nexus_owner_text_approval(message, chat, user, context, text):
     pending["execution_started"] = int(time.time())
     save_data()
     try:
-        action = pending["action"]
-        if action in ("mute", "unmute", "ban"):
-            bot_member = await context.bot.get_chat_member(chat.id, context.bot.id)
-            if bot_member.status not in ("administrator", "creator"):
-                raise TelegramError("Bot is not an administrator")
-            target_member = await context.bot.get_chat_member(chat.id, int(pending["target_id"]))
-            if target_member.status in ("administrator", "creator", "left", "kicked"):
-                raise TelegramError("Target is not eligible")
-            if action == "mute":
-                until = __import__("datetime").datetime.now(__import__("datetime").timezone.utc) + timedelta(seconds=int(pending["duration"]))
-                await restrict_member_safely(
-                    chat.id, int(pending["target_id"]),
-                    ChatPermissions(can_send_messages=False), context,
-                    until_date=until,
-                )
-            elif action == "unmute":
-                await unmute_member(chat.id, int(pending["target_id"]), context)
-            elif action == "ban":
-                await context.bot.ban_chat_member(chat.id, int(pending["target_id"]))
-        elif action == "delete_last":
-            bot_member = await context.bot.get_chat_member(chat.id, context.bot.id)
-            if bot_member.status not in ("administrator", "creator") or not getattr(bot_member, "can_delete_messages", False):
-                raise TelegramError("Bot cannot delete messages")
-            await context.bot.delete_message(chat.id, int(pending["target_id"]))
-        elif action in ("emergency_on", "emergency_off"):
-            chat_data(chat.id)["nexus_emergency_mode"] = action == "emergency_on"
-            save_data()
-        else:
-            raise TelegramError("Unsupported action")
+        await execute_nexus_owner_action(chat.id, pending, context, user)
     except Exception as error:
         logger.warning("NEXUS owner text-approved action failed: %s", type(error).__name__)
         pending_map.pop(request_key, None)
