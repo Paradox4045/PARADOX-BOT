@@ -584,7 +584,35 @@ def backup_menu_keyboard(chat_id):
 
 
 def chat_data(chat_id):
-    info = data["chats"].setdefault(str(chat_id), {})
+    key = str(chat_id)
+    info = data["chats"].get(key)
+    if not isinstance(info, dict):
+        if info is not None:
+            logger.warning("Reset malformed group record for chat %s", chat_id)
+        info = {}
+        data["chats"][key] = info
+
+    dict_sections = (
+        "warnings", "muted", "banned", "restricted", "activity", "locks",
+        "admin_permissions", "roles", "role_permissions", "nexus_member_profiles",
+        "songs", "nexus_silenced_users", "game_scores", "game_states",
+    )
+    list_sections = (
+        "delegates", "protection_exemptions", "allowed_links", "logs",
+        "nexus_group_context", "nexus_facts", "message_history",
+        "pending_delete_requests", "reports", "scheduled_messages",
+    )
+    for section in dict_sections:
+        if not isinstance(info.get(section), dict):
+            if section in info:
+                logger.warning("Reset malformed group section %s for chat %s", section, chat_id)
+            info[section] = {}
+    for section in list_sections:
+        if not isinstance(info.get(section), list):
+            if section in info:
+                logger.warning("Reset malformed group section %s for chat %s", section, chat_id)
+            info[section] = []
+
     info.setdefault("warnings", {})
     info.setdefault("muted", {})
     info.setdefault("banned", {})
@@ -600,12 +628,17 @@ def chat_data(chat_id):
         role: dict(ROLE_DEFAULTS.get(role, {})) for role in ROLE_ORDER
     })
     for role in ROLE_ORDER:
-        info["role_permissions"].setdefault(role, {})
+        if not isinstance(info["role_permissions"].get(role), dict):
+            info["role_permissions"][role] = {}
         for permission, enabled in ROLE_DEFAULTS.get(role, {}).items():
             info["role_permissions"][role].setdefault(permission, enabled)
     # ترحيل افتراضي لمرة واحدة إلى التوزيع المعتمد، مع الاحتفاظ بأي مفاتيح قديمة
     # وبجميع التجاوزات الفردية المحفوظة لكل عضو.
-    if int(info.get("role_permissions_version", 0) or 0) < 2:
+    try:
+        role_permissions_version = int(info.get("role_permissions_version", 0) or 0)
+    except (TypeError, ValueError):
+        role_permissions_version = 0
+    if role_permissions_version < 2:
         for role in ROLE_ORDER:
             saved_permissions = info["role_permissions"].setdefault(role, {})
             saved_permissions.update(ROLE_DEFAULTS.get(role, {}))
@@ -624,8 +657,13 @@ def chat_data(chat_id):
     info.setdefault("protection_enabled", True)
     info.setdefault("warning_limit", WARN_LIMIT)
     # ترحيل الحد الافتراضي القديم (4) إلى الحد المعتمد (3) مرة واحدة.
+    try:
+        warning_limit = int(info.get("warning_limit", WARN_LIMIT))
+    except (TypeError, ValueError):
+        warning_limit = WARN_LIMIT
+    info["warning_limit"] = min(max(warning_limit, 1), 100)
     if not info.get("warning_limit_version"):
-        if int(info.get("warning_limit", WARN_LIMIT)) == 4:
+        if info["warning_limit"] == 4:
             info["warning_limit"] = WARN_LIMIT
         info["warning_limit_version"] = 1
     info.setdefault("bot_paused", False)
@@ -6478,22 +6516,37 @@ async def unmute_all(update, context):
 # =========================================================
 
 def nexus_feature_defaults(info):
-    """Initialize independent, backwards-compatible feature data per chat."""
-    info.setdefault("nexus_reputation", {})
-    info.setdefault("nexus_challenges", {"daily": {}, "weekly": {}})
-    info.setdefault("nexus_evidence_archive", [])
-    info.setdefault("nexus_undo_stack", [])
-    info.setdefault("nexus_security_signals", {})
-    info.setdefault("nexus_feature_events", [])
-    info.setdefault("nexus_adaptive_state", {"level": "normal", "updated_at": 0})
+    """Initialize and validate independent, backwards-compatible feature data per chat."""
+    mapping_defaults = {
+        "nexus_reputation": {},
+        "nexus_challenges": {"daily": {}, "weekly": {}},
+        "nexus_security_signals": {},
+        "nexus_adaptive_state": {"level": "normal", "updated_at": 0},
+        "nexus_prediction_snapshot": {},
+        "nexus_member_profiles": {},
+    }
+    list_defaults = {
+        "nexus_evidence_archive": [],
+        "nexus_undo_stack": [],
+        "nexus_feature_events": [],
+        "nexus_appeals": [],
+    }
+    for key, default in mapping_defaults.items():
+        if not isinstance(info.get(key), dict):
+            info[key] = dict(default)
+    for key, default in list_defaults.items():
+        if not isinstance(info.get(key), list):
+            info[key] = list(default)
+    challenges = info["nexus_challenges"]
+    for period in ("daily", "weekly"):
+        if not isinstance(challenges.get(period), dict):
+            challenges[period] = {}
+    if not isinstance(info["nexus_adaptive_state"], dict):
+        info["nexus_adaptive_state"] = {"level": "normal", "updated_at": 0}
     info.setdefault("nexus_daily_report_enabled", False)
     info.setdefault("nexus_next_daily_report_at", 0)
-    info.setdefault("nexus_prediction_snapshot", {})
-    info.setdefault("nexus_member_profiles", {})
-    info.setdefault("nexus_appeals", [])
     info.setdefault("nexus_emergency_mode", False)
     return info
-
 
 def nexus_feature_event(chat_id, kind, user=None, details=""):
     info = nexus_feature_defaults(chat_data(chat_id))
