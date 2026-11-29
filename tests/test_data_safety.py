@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 # Importing the bot must never start polling; keep its initial data path isolated.
 _IMPORT_DATA = Path(tempfile.gettempdir()) / "paradox-ci-import-data.json"
@@ -141,6 +141,41 @@ class DataSafetyTests(unittest.TestCase):
             caption_entities=[],
         )
         self.assertEqual(bot.count_message_mentions(message, "@one @two"), 3)
+
+class RestrictionRestoreTests(unittest.IsolatedAsyncioTestCase):
+    async def test_unmute_restores_preexisting_individual_restrictions(self):
+        original_permissions = {
+            "can_send_messages": True,
+            "can_send_audios": True,
+            "can_send_documents": True,
+            "can_send_photos": False,
+            "can_send_videos": True,
+            "can_send_video_notes": True,
+            "can_send_voice_notes": True,
+            "can_send_polls": True,
+            "can_send_other_messages": True,
+            "can_add_web_page_previews": True,
+        }
+        member = SimpleNamespace(status="restricted", **original_permissions, until_date=None)
+        fake_bot = SimpleNamespace(
+            get_chat_member=AsyncMock(return_value=member),
+            get_chat=AsyncMock(return_value=SimpleNamespace(permissions=None)),
+            restrict_chat_member=AsyncMock(),
+        )
+        context = SimpleNamespace(bot=fake_bot)
+        info = {"restriction_restore": {}}
+
+        with patch.object(bot, "chat_data", return_value=info), patch.object(bot, "save_data"):
+            await bot.restrict_member_safely(
+                -100123, 42, bot.ChatPermissions(can_send_messages=False), context
+            )
+            await bot.unmute_member(-100123, 42, context)
+
+        restored = fake_bot.restrict_chat_member.await_args.kwargs["permissions"]
+        self.assertFalse(restored.can_send_photos)
+        self.assertTrue(restored.can_send_messages)
+        self.assertNotIn("42", info["restriction_restore"])
+
 
 class BackgroundTaskLifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_scheduled_worker_is_cancelled_during_post_stop(self):
