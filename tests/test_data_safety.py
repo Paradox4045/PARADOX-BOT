@@ -127,6 +127,9 @@ class DataSafetyTests(unittest.TestCase):
 
 
 
+    def test_temporary_moderation_expiry_helper_is_available(self):
+        self.assertTrue(callable(bot.expire_temporary_moderation))
+
     def test_pending_delete_queue_expires_old_items_and_recovers_stuck_items(self):
         now = 2_000_000
         info = {
