@@ -7786,11 +7786,27 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text):
             .get("message", {}).get("content", "")
         ).strip()
 
+    def validate_plan_response(raw_text):
+        fence = chr(96) * 3
+        cleaned = str(raw_text or "").replace(fence + "json", "").replace(fence, "").strip()
+        parsed = json.loads(cleaned)
+        if not isinstance(parsed, dict):
+            raise ValueError("Owner intent response must be a JSON object")
+        parsed_action = str(parsed.get("action", "none")).lower().strip()
+        if parsed_action not in allowed_admin_actions() | {"none"}:
+            raise ValueError("Owner intent response contains an unsupported action")
+        parsed_duration = int(parsed.get("duration_seconds", 3600) or 3600)
+        if parsed_action == "mute" and not 60 <= parsed_duration <= 30 * 86400:
+            raise ValueError("Owner intent response contains an invalid mute duration")
+        parsed["action"] = parsed_action
+        parsed["duration_seconds"] = parsed_duration
+        return json.dumps(parsed, ensure_ascii=False)
+
     async def gemini_text():
-        return await asyncio.to_thread(call_gemini)
+        return validate_plan_response(await asyncio.to_thread(call_gemini))
 
     async def groq_text():
-        return await asyncio.to_thread(call_groq)
+        return validate_plan_response(await asyncio.to_thread(call_groq))
 
     try:
         raw, provider = await first_valid_response(
