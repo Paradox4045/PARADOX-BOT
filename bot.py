@@ -6836,6 +6836,14 @@ async def nexus_undo_last_action(message, chat_id, user, context):
         return
     target_id = int(candidate["target_id"])
     action = str(candidate.get("action", ""))
+    required_permission = (
+        "unmute" if action.startswith("كتم")
+        else "ban" if action.startswith("حظر")
+        else "warnings"
+    )
+    if not await has_permission(chat_id, user.id, required_permission, context):
+        await message.reply_text("⛔ ما عندك صلاحية التراجع عن هذا النوع من الإجراءات.")
+        return
     try:
         if action.startswith("كتم"):
             await unmute_member(chat_id, target_id, context)
