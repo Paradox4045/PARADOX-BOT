@@ -183,6 +183,29 @@ class DataSafetyTests(unittest.TestCase):
         self.assertTrue(info["bot_paused"])
         message.reply_text.assert_awaited_once()
 
+    def test_daily_report_counts_only_messages_from_last_24_hours(self):
+        now = 2_000_000
+        info = {
+            "message_history": [
+                {"date": now - 3600, "user_id": 11},
+                {"date": now - 90000, "user_id": 22},
+                {"date": "invalid", "user_id": 33},
+                {"date": now - 7200, "user_id": 11},
+            ],
+            "activity": {"11": {"count": 999}},
+            "logs": [],
+            "warnings": {},
+            "nexus_feature_events": [],
+        }
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot.time, "time", return_value=now),
+        ):
+            report = bot.nexus_daily_report(-1001)
+        self.assertIn("الرسائل المحفوظة آخر 24 ساعة: 2", report)
+        self.assertIn("أعضاء نشطون في السجل: 1", report)
+        self.assertNotIn("إجمالي الرسائل المعروفة: 999", report)
+
     def test_profile_command_accepts_only_exact_approved_forms(self):
         self.assertEqual(bot.exact_profile_command("ا"), "ا")
         self.assertEqual(bot.exact_profile_command("ايدي"), "ايدي")
