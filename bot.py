@@ -331,6 +331,21 @@ def contains_message_link(message, text):
     return any(getattr(entity, "type", "") in ("url", "text_link") for entity in entities)
 
 
+def count_message_mentions(message, text):
+    """يحسب المنشنات الظاهرة والمخفية دون تكرار المنشن الظاهر."""
+    visible = len(re.findall(r"@\w+", text or ""))
+    entities = list(getattr(message, "entities", None) or [])
+    entities += list(getattr(message, "caption_entities", None) or [])
+    hidden = sum(1 for entity in entities if getattr(entity, "type", "") == "text_mention")
+    return visible + hidden
+
+
+def exact_profile_command(text):
+    """لا يقبل إلا الصيغتين الحرفيتين المعتمدتين للملف الشخصي."""
+    command = (text or "").strip()
+    return command if command in ("ا", "ايدي") else None
+
+
 def contains_bad_word(text):
     """يطابق الألفاظ المسيئة ككلمات مستقلة لتقليل الإنذارات الخاطئة."""
     normalized_words = set(normalize_message(text).split())
@@ -4200,6 +4215,7 @@ async def handle_extra_group_features(message, chat_id, user, key, context):
     if key == "بلاغ" or key.startswith("بلاغ "):
         details = re.sub(r"^/?بلاغ\s*", "", raw_text, flags=re.I).strip()
         replied = message.reply_to_message
+        reported_user = replied.from_user if replied else None
         if not details and replied:
             details = (replied.text or replied.caption or "رسالة مرفقة")[:700]
         if not details:
@@ -4209,13 +4225,18 @@ async def handle_extra_group_features(message, chat_id, user, key, context):
             "📨 بلاغ سري جديد\n"
             f"🏷️ المجموعة: {message.chat.title or chat_id}\n🆔 المجموعة: {chat_id}\n"
             f"👤 المبلّغ: {user.full_name} (@{user.username or 'بدون يوزر'})\n"
-            f"🆔 المبلّغ: {user.id}\n\n📝 التفاصيل:\n{details}"
+            f"🆔 المبلّغ: {user.id}\n"
+            + (f"🎯 المُبلّغ عنه: {reported_user.full_name} (ID: {reported_user.id})\n" if reported_user else "")
+            + f"\n📝 التفاصيل:\n{details}"
         )
         reports = info.setdefault("reports", [])
         report_id = max([int(item.get("id", 0)) for item in reports] or [0]) + 1
         reports.append({
             "id": report_id, "time": int(time.time()),
             "user_id": user.id, "name": user.full_name,
+            "reported_user_id": reported_user.id if reported_user else None,
+            "reported_name": reported_user.full_name if reported_user else None,
+            "reported_message_id": replied.message_id if replied else None,
             "details": details[:1000],
         })
         info["reports"] = reports[-100:]
@@ -7358,6 +7379,9 @@ async def nexus_owner_command_callback(update, context):
     chat = query.message.chat if query.message else None
     if not query.data or not query.data.startswith("nxo:") or not chat:
         return
+    if not nexus_is_enabled(chat.id):
+        await query.answer("نيكسوس معطّل في هذه المجموعة.", show_alert=True)
+        return
     parts = query.data.split(":")
     if len(parts) != 3 or not parts[2].isdigit():
         await query.answer("طلب غير صالح.", show_alert=True)
@@ -7540,13 +7564,15 @@ async def moderate(update, context):
         return
 
     text = message.text or message.caption or ""
-    if await handle_nexus_owner_text_approval(message, chat, user, context, text):
-        return
-    if await nexus_owner_command_brain(update, context):
-        return
+    # أوامر التفعيل والتعطيل تبقى متاحة حتى عندما يكون نيكسوس متوقفاً.
     if await handle_nexus_control(update, context):
         return
     if not nexus_is_enabled(chat.id):
+        return
+    # لا موافقات ولا تنفيذ إداري أثناء التعطيل الشامل.
+    if await handle_nexus_owner_text_approval(message, chat, user, context, text):
+        return
+    if await nexus_owner_command_brain(update, context):
         return
 
     track_group_message(message)
@@ -7559,8 +7585,8 @@ async def moderate(update, context):
         return
 
     # أوامر الملف الشخصي: حرف الألف العربي وحده أو كلمة ايدي فقط.
-    profile_command = normalize_game_text(text).strip()
-    if profile_command in ("ا", "ايدي"):
+    profile_command = exact_profile_command(text)
+    if profile_command:
         await show_member_profile(message, chat.id, user, context)
         return
 
@@ -7622,15 +7648,13 @@ async def moderate(update, context):
 
     if locks.get("photos") and message.photo:
         blocked = "إرسال الصور مقفول"
-    elif locks.get("videos") and (message.video or message.animation):
+    elif locks.get("videos") and (message.video or message.animation or message.video_note):
         blocked = "إرسال الفيديو مقفول"
     elif locks.get("files") and message.document:
         blocked = "إرسال الملفات مقفول"
     elif locks.get("stickers") and message.sticker:
         blocked = "إرسال الملصقات مقفول"
-    elif locks.get("voice") and (
-        message.voice or message.audio or message.video_note
-    ):
+    elif locks.get("voice") and (message.voice or message.audio):
         blocked = "إرسال الصوتيات مقفول"
     elif locks.get("polls") and message.poll:
         blocked = "الاستطلاعات مقفولة"
@@ -7656,7 +7680,7 @@ async def moderate(update, context):
         return
 
     if locks.get("mentions"):
-        mentions = len(re.findall(r"@\w+", text))
+        mentions = count_message_mentions(message, text)
         if mentions >= 5:
             try:
                 await message.delete()
