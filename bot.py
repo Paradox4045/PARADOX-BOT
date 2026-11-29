@@ -2058,7 +2058,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not message or not user:
         return
 
-    if message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and not nexus_is_enabled(message.chat.id):
+    if message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and (
+        not nexus_is_enabled(message.chat.id)
+        or chat_data(message.chat.id).get("bot_paused", False)
+    ):
         return
 
     if message.chat.type == ChatType.PRIVATE:
