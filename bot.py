@@ -4515,21 +4515,23 @@ async def scheduled_group_worker(application):
                         info.setdefault("scheduled_messages", []).append(item)
                     save_data()
                 if info.get("protection_report_enabled", False) and int(info.get("next_protection_report_at", 0)) <= now:
-                    info["next_protection_report_at"] = now + 86400
-                    save_data()
                     try:
                         await application.bot.send_message(chat_id=chat_id, text=protection_report_text(chat_id))
+                        info["next_protection_report_at"] = now + 86400
                         log_action(chat_id, None, "إرسال تقرير الحماية اليومي")
                     except TelegramError:
+                        info["next_protection_report_at"] = now + 300
                         logger.exception("Daily protection report failed for %s", chat_id)
-                if info.get("nexus_daily_report_enabled", False) and int(info.get("nexus_next_daily_report_at", 0)) <= now:
-                    info["nexus_next_daily_report_at"] = now + 86400
                     save_data()
+                if info.get("nexus_daily_report_enabled", False) and int(info.get("nexus_next_daily_report_at", 0)) <= now:
                     try:
                         await application.bot.send_message(chat_id=chat_id, text=nexus_daily_report(chat_id))
+                        info["nexus_next_daily_report_at"] = now + 86400
                         log_action(chat_id, None, "إرسال التقرير اليومي الذكي")
                     except TelegramError:
+                        info["nexus_next_daily_report_at"] = now + 300
                         logger.exception("NEXUS daily report failed for %s", chat_id)
+                    save_data()
             except Exception:
                 logger.exception("Scheduled worker failed for group %s", raw_chat_id)
         # Automatic backups are independent and scheduled per group.
@@ -4538,10 +4540,10 @@ async def scheduled_group_worker(application):
                 chat_id = int(raw_chat_id)
                 info = chat_data(chat_id)
                 if info.get("auto_backup_enabled", False) and int(info.get("next_auto_backup_at", 0)) <= now:
-                    info["next_auto_backup_at"] = now + 86400
-                    save_data()
                     create_group_backup(chat_id, automatic=True)
+                    info["next_auto_backup_at"] = now + 86400
                     log_action(chat_id, None, "إنشاء نسخة احتياطية تلقائية")
+                    save_data()
             except Exception:
                 logger.exception("Automatic group backup failed for %s", raw_chat_id)
 
