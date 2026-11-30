@@ -507,6 +507,67 @@ class OwnerApprovalConcurrencyTests(unittest.IsolatedAsyncioTestCase):
             )
 
 
+class NexusUndoSafetyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_undo_uses_latest_unreversed_sanction_once(self):
+        info = {
+            "logs": [
+                {
+                    "log_id": "sanction-1",
+                    "action": "كتم مؤقت",
+                    "target_id": 42,
+                },
+                {
+                    "log_id": "undo-legacy",
+                    "action": "تراجع عن إجراء: فك كتم",
+                    "target_id": 42,
+                },
+            ],
+            "nexus_undo_stack": [],
+            "muted": {"42": {"temporary": True}},
+            "banned": {},
+            "warnings": {},
+        }
+        message = SimpleNamespace(reply_text=AsyncMock())
+        actor = SimpleNamespace(id=7, full_name="Moderator")
+        context = SimpleNamespace()
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "has_permission", new=AsyncMock(return_value=True)) as permission,
+            patch.object(bot, "unmute_member", new=AsyncMock()) as unmute,
+            patch.object(bot, "log_action"),
+            patch.object(bot, "save_data"),
+        ):
+            await bot.nexus_undo_last_action(message, -1001, actor, context)
+            await bot.nexus_undo_last_action(message, -1001, actor, context)
+
+        permission.assert_awaited_once_with(-1001, 7, "unmute", context)
+        unmute.assert_awaited_once_with(-1001, 42, context)
+        self.assertEqual(info["nexus_undo_stack"][0]["source_log_id"], "sanction-1")
+
+    async def test_undo_refuses_when_actor_lacks_matching_permission(self):
+        info = {
+            "logs": [{"log_id": "ban-1", "action": "حظر", "target_id": 42}],
+            "nexus_undo_stack": [],
+            "muted": {},
+            "banned": {"42": {"name": "Member"}},
+            "warnings": {},
+        }
+        message = SimpleNamespace(reply_text=AsyncMock())
+        actor = SimpleNamespace(id=8)
+        context = SimpleNamespace(bot=SimpleNamespace(unban_chat_member=AsyncMock()))
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "has_permission", new=AsyncMock(return_value=False)) as permission,
+            patch.object(bot, "save_data"),
+        ):
+            await bot.nexus_undo_last_action(message, -1001, actor, context)
+
+        permission.assert_awaited_once_with(-1001, 8, "ban", context)
+        context.bot.unban_chat_member.assert_not_awaited()
+        self.assertEqual(info["nexus_undo_stack"], [])
+        message.reply_text.assert_awaited_once()
+
+
 class DataSafetyTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
