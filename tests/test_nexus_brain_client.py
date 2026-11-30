@@ -220,6 +220,69 @@ class TestNexusBrainClient(unittest.IsolatedAsyncioTestCase):
             {"user_id": "777", "requester_user_id": "777"},
         )
 
+    async def test_shared_group_memory_search_uses_only_chat_id(self):
+        captured = {}
+
+        def fake_post(url, headers, json, timeout):
+            captured.update(url=url, payload=json)
+            return FakeResponse([{"content": "group policy"}])
+
+        with patch("nexus_brain_client.requests.post", fake_post):
+            client = NexusBrainClient("https://brain.example", "token")
+            result = await client.search_shared_group_memory(chat_id=-10055, limit=15)
+
+        self.assertEqual(result[0]["content"], "group policy")
+        self.assertEqual(captured["url"], "https://brain.example/v1/group-memory/search")
+        self.assertEqual(captured["payload"], {"chat_id": "-10055", "limit": 15})
+
+    async def test_shared_group_memory_write_carries_admin_actor_and_group(self):
+        captured = {}
+
+        def fake_post(url, headers, json, timeout):
+            captured.update(url=url, payload=json)
+            return FakeResponse({"chat_id": "-10055", "content": "No spam"})
+
+        with patch("nexus_brain_client.requests.post", fake_post):
+            client = NexusBrainClient("https://brain.example", "token")
+            result = await client.write_shared_group_memory(
+                chat_id=-10055,
+                requester_user_id=900,
+                category="group_rule",
+                content="No spam",
+            )
+
+        self.assertEqual(result["content"], "No spam")
+        self.assertEqual(captured["url"], "https://brain.example/v1/group-memory")
+        self.assertEqual(
+            captured["payload"],
+            {
+                "chat_id": "-10055",
+                "requester_user_id": "900",
+                "category": "group_rule",
+                "content": "No spam",
+            },
+        )
+
+    async def test_shared_group_memory_delete_is_chat_scoped(self):
+        captured = {}
+
+        def fake_post(url, headers, json, timeout):
+            captured.update(url=url, payload=json)
+            return FakeResponse({"deleted": 3})
+
+        with patch("nexus_brain_client.requests.post", fake_post):
+            client = NexusBrainClient("https://brain.example", "token")
+            result = await client.delete_shared_group_memory(
+                chat_id=-10055, requester_user_id=900
+            )
+
+        self.assertEqual(result["deleted"], 3)
+        self.assertEqual(captured["url"], "https://brain.example/v1/group-memory/delete")
+        self.assertEqual(
+            captured["payload"],
+            {"chat_id": "-10055", "requester_user_id": "900", "category": None},
+        )
+
     def test_client_requires_both_environment_values(self):
         with patch.dict(os.environ, {"NEXUS_BRAIN_URL": "https://brain.example"}, clear=False):
             os.environ.pop("NEXUS_BRAIN_API_TOKEN", None)
