@@ -602,6 +602,27 @@ def backup_menu_keyboard(chat_id):
     ])
 
 
+def backup_list_keyboard(chat_id, backups):
+    rows = []
+    for item in backups[:10]:
+        stamp = time.strftime(
+            "%Y-%m-%d %H:%M", time.localtime(item.stat().st_mtime)
+        )
+        rows.append([
+            InlineKeyboardButton(
+                f"♻️ استعادة {stamp}",
+                callback_data=f"bk:restore:{chat_id}:{item.stem}",
+            ),
+            InlineKeyboardButton(
+                "🗑️", callback_data=f"bk:delete:{chat_id}:{item.stem}",
+            ),
+        ])
+    rows.append([
+        InlineKeyboardButton("⬅️ رجوع", callback_data=f"bk:menu:{chat_id}")
+    ])
+    return InlineKeyboardMarkup(rows)
+
+
 def chat_data(chat_id):
     key = str(chat_id)
     info = data["chats"].get(key)
@@ -2466,19 +2487,11 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         if operation == "list":
             backups = list_group_backups(chat_id)
-            rows = []
-            for index, item in enumerate(backups[:10]):
-                stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(item.stat().st_mtime))
-                rows.append([
-                    InlineKeyboardButton(f"♻️ استعادة {stamp}", callback_data=f"bk:restore:{chat_id}:{item.stem}"),
-                    InlineKeyboardButton("🗑️", callback_data=f"bk:delete:{chat_id}:{item.stem}"),
-                ])
-            rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"bk:menu:{chat_id}")])
             await query.answer()
             await query.edit_message_text(
                 "🗂️ النسخ الاحتياطية السابقة\n\n"
                 + ("اختار نسخة لاستعادتها أو حذفها:" if backups else "ماكو نسخ محفوظة لهذه المجموعة بعد."),
-                reply_markup=InlineKeyboardMarkup(rows),
+                reply_markup=backup_list_keyboard(chat_id, backups),
             )
             return
 
