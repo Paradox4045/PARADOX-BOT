@@ -110,6 +110,79 @@ class NexusMemoryTests(unittest.TestCase):
         self.assertEqual(stored[0]["user_id"], "555")
         self.assertEqual(stored[0]["text"], "أفضل القهوة بدون سكر")
 
+    def test_forget_member_data_removes_only_that_members_personal_records(self):
+        info = bot.chat_data(-1005001)
+        info.update({
+            "nexus_facts": [
+                {"scope": "user", "user_id": "111", "text": "private one"},
+                {"scope": "user", "user_id": "222", "text": "private two"},
+                {"scope": "group", "user_id": "111", "text": "shared rule"},
+            ],
+            "nexus_group_context": [
+                {"user_id": "111", "text": "one's message"},
+                {"user_id": "222", "text": "other message"},
+            ],
+            "nexus_member_profiles": {"111": {"messages": 4}, "222": {"messages": 8}},
+            "recap_history": [
+                {"user_id": 111, "text": "one recap"},
+                {"user_id": 222, "text": "other recap"},
+            ],
+            "activity": {"111": {"count": 10}, "222": {"count": 20}},
+            "nexus_memory": [
+                {"role": "user", "user_id": "111", "text": "one turn"},
+                {"role": "model", "user_id": "111", "text": "one reply"},
+                {"role": "user", "user_id": "222", "text": "other turn"},
+                {"role": "user", "text": "legacy untagged turn"},
+            ],
+        })
+
+        removed = bot._nexus_forget_member_data(info, 111)
+
+        self.assertEqual(removed, {
+            "facts": 1, "group_context": 1, "member_profile": 1,
+            "recap_messages": 1, "activity": 1, "conversation_turns": 2,
+        })
+        self.assertEqual(info["nexus_facts"], [
+            {"scope": "user", "user_id": "222", "text": "private two"},
+            {"scope": "group", "user_id": "111", "text": "shared rule"},
+        ])
+        self.assertEqual(info["nexus_group_context"][0]["user_id"], "222")
+        self.assertEqual(set(info["nexus_member_profiles"]), {"222"})
+        self.assertEqual(info["recap_history"][0]["user_id"], 222)
+        self.assertEqual(set(info["activity"]), {"222"})
+        self.assertEqual(info["nexus_memory"], [
+            {"role": "user", "user_id": "222", "text": "other turn"},
+            {"role": "user", "text": "legacy untagged turn"},
+        ])
+
+    def test_forget_command_works_without_ai_provider_keys(self):
+        class FakeMessage:
+            reply_to_message = None
+
+            def __init__(self):
+                self.replies = []
+
+            async def reply_text(self, text):
+                self.replies.append(text)
+
+        info = bot.chat_data(-1005002)
+        info["nexus_facts"] = [{"scope": "user", "user_id": "111", "text": "secret"}]
+        info["nexus_group_context"] = [{"user_id": "111", "text": "private message"}]
+        message = FakeMessage()
+        member = self.user(111, "Member One")
+
+        with patch.object(bot, "DATA_FILE", self.data_path), patch.dict(
+            os.environ, {"GEMINI_API_KEY": "", "GROQ_API_KEY": ""}
+        ):
+            result = __import__("asyncio").run(
+                bot.nexus_ai_reply(message, -1005002, member, "امسح ذاكرتي", SimpleNamespace())
+            )
+
+        self.assertTrue(result)
+        self.assertEqual(info["nexus_facts"], [])
+        self.assertEqual(info["nexus_group_context"], [])
+        self.assertTrue(message.replies)
+        self.assertIn("مسحت بياناتك الشخصية", message.replies[0])
     def test_jamendo_skips_tracks_without_download_permission(self):
         class FakeResponse:
             status_code = 200
