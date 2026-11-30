@@ -7734,13 +7734,13 @@ async def moderate(update, context):
     if str(user.id) in chat_data(chat.id).get("protection_exemptions", []):
         if text:
             track_nexus_group_context(chat.id, user, text)
-        await nexus_ai_reply(message, chat.id, user, text, context)
+        await nexus_ai_reply(message, chat.id, user, text, context, update.update_id)
         return
     emergency_mode = bool(chat_data(chat.id).get("nexus_emergency_mode", False))
     if not chat_data(chat.id).get("protection_enabled", True) and not emergency_mode:
         if text:
             track_nexus_group_context(chat.id, user, text)
-        await nexus_ai_reply(message, chat.id, user, text, context)
+        await nexus_ai_reply(message, chat.id, user, text, context, update.update_id)
         return
     blocked = None
 
@@ -7851,7 +7851,7 @@ async def moderate(update, context):
         track_nexus_group_context(chat.id, user, text)
 
     # بعد فحوص الحماية، يرد نيكسوس عند مناداته أو يشارك باعتدال إذا كان التفاعل الاجتماعي مفعلاً.
-    await nexus_ai_reply(message, chat.id, user, text, context)
+    await nexus_ai_reply(message, chat.id, user, text, context, update.update_id)
 
 
 # =========================================================
