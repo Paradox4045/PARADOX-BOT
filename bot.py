@@ -5803,7 +5803,7 @@ def _nexus_forget_member_data(info, user_id):
     uid = str(user_id)
     removed = {
         "facts": 0, "group_context": 0, "member_profile": 0,
-        "recap_messages": 0, "activity": 0, "conversation_turns": 0,
+        "recap_messages": 0, "activity": 0, "conversation_turns": 0, "reputation": 0, "challenge_entries": 0,
     }
 
     facts = info.get("nexus_facts")
@@ -5840,6 +5840,26 @@ def _nexus_forget_member_data(info, user_id):
     if isinstance(activity, dict) and uid in activity:
         activity.pop(uid, None)
         removed["activity"] = 1
+
+    reputation = info.get("nexus_reputation")
+    if isinstance(reputation, dict) and uid in reputation:
+        reputation.pop(uid, None)
+        removed["reputation"] = 1
+
+    challenges = info.get("nexus_challenges")
+    if isinstance(challenges, dict):
+        for period in ("daily", "weekly"):
+            period_items = challenges.get(period)
+            if not isinstance(period_items, dict):
+                continue
+            for challenge in period_items.values():
+                if not isinstance(challenge, dict):
+                    continue
+                participants = challenge.get("participants")
+                if isinstance(participants, dict) and uid in participants:
+                    participants.pop(uid, None)
+                    removed["challenge_entries"] += 1
+
 
     # Untagged legacy turns cannot be attributed safely by display name.
     conversation = info.get("nexus_memory")
@@ -5934,6 +5954,8 @@ async def handle_nexus_forget_command(message, chat_id, user, text):
         f"• ملف أسلوب التواصل: {removed['member_profile']}\n"
         f"• رسائل سجل الملخصات: {removed['recap_messages']}\n"
         f"• سجل نشاطك: {removed['activity']}\n"
+            f"• نقاط السمعة: {removed['reputation']}\n"
+            f"• مشاركات التحديات: {removed['challenge_entries']}\n"
         f"• أدوار المحادثة المرتبطة بحسابك: {removed['conversation_turns']}\n"
         f"• نسخ المجموعة الاحتياطية التي نُقّحت: {backups['group_backups']}\n"
         f"• نسخ ما قبل الاستيراد التي نُقّحت: {backups['pre_import_backups']}\n"
