@@ -5914,6 +5914,37 @@ def _nexus_forget_member_backups(chat_id, user_id):
 
     return result
 
+
+async def handle_nexus_forget_command(message, chat_id, user, text):
+    """Allow a member to erase their own NEXUS data even when NEXUS/AI is disabled."""
+    if normalize_message(text or "") not in (
+        "امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي"
+    ):
+        return False
+
+    info = chat_data(chat_id)
+    removed = _nexus_forget_member_data(info, user.id)
+    backups = _nexus_forget_member_backups(chat_id, user.id)
+    save_data()
+    total = sum(removed.values())
+    await message.reply_text(
+        "🧹 مسحت بياناتك الشخصية من ذاكرة نيكسوس بهالمجموعة.\\n"
+        f"• الذكريات: {removed['facts']}\\n"
+        f"• مقتطفات سياق المجموعة: {removed['group_context']}\\n"
+        f"• ملف أسلوب التواصل: {removed['member_profile']}\\n"
+        f"• رسائل سجل الملخصات: {removed['recap_messages']}\\n"
+        f"• سجل نشاطك: {removed['activity']}\\n"
+        f"• أدوار المحادثة المرتبطة بحسابك: {removed['conversation_turns']}\\n"
+        f"• نسخ المجموعة الاحتياطية التي نُقّحت: {backups['group_backups']}\\n"
+        f"• نسخ ما قبل الاستيراد التي نُقّحت: {backups['pre_import_backups']}\\n"
+        f"المجموع: {total} سجل حي.\\n"
+        "النسخ التي سبق تصديرها خارج البوت لا يمكن حذفها عن بُعد، "
+        "والرسائل القديمة غير المنسوبة لحساب محدد لا تُحذف حتى لا تتأثر بيانات غيرك."
+        + (f"\\nتنبيه: تعذر تنقيح {backups['unreadable']} نسخة محلية." if backups['unreadable'] else "")
+    )
+    return True
+
+
 def _nexus_social_candidate(text):
     """يرصد الرسائل التي تستحق مداخلة اجتماعية دون الرد على كل رسالة."""
     raw = re.sub(r"\s+", " ", str(text or "")).strip()
@@ -6139,26 +6170,7 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
             await message.reply_text("افتح محادثتي الخاصة واضغط Start، وبعدها أگدر أرسللك ذكرياتك بأمان.")
         return True
 
-    if normalized_prompt in ("امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي"):
-        removed = _nexus_forget_member_data(info, user.id)
-        backups = _nexus_forget_member_backups(chat_id, user.id)
-        save_data()
-        total = sum(removed.values())
-        await message.reply_text(
-            "🧹 مسحت بياناتك الشخصية من ذاكرة نيكسوس بهالمجموعة.\n"
-            f"• الذكريات: {removed['facts']}\n"
-            f"• مقتطفات سياق المجموعة: {removed['group_context']}\n"
-            f"• ملف أسلوب التواصل: {removed['member_profile']}\n"
-            f"• رسائل سجل الملخصات: {removed['recap_messages']}\n"
-            f"• سجل نشاطك: {removed['activity']}\n"
-            f"• أدوار المحادثة المرتبطة بحسابك: {removed['conversation_turns']}\n"
-            f"• نسخ المجموعة الاحتياطية التي نُقّحت: {backups['group_backups']}\n"
-            f"• نسخ ما قبل الاستيراد التي نُقّحت: {backups['pre_import_backups']}\n"
-            f"المجموع: {total} سجل حي.\n"
-            "النسخ التي سبق تصديرها خارج البوت لا يمكن حذفها عن بُعد، "
-            "والرسائل القديمة غير المنسوبة لحساب محدد لا تُحذف حتى لا تتأثر بيانات غيرك."
-            + (f"\nتنبيه: تعذر تنقيح {backups['unreadable']} نسخة محلية." if backups['unreadable'] else "")
-        )
+    if await handle_nexus_forget_command(message, chat_id, user, raw_text):
         return True
 
     if normalized_prompt == "ذاكرة المجموعة":
@@ -8489,6 +8501,10 @@ async def moderate(update, context):
         return
     # يمكن تغيير حالة نيكسوس حتى وهو معطّل.
     if await handle_nexus_control(update, context):
+        return
+
+    # حق العضو بمسح بياناته الشخصية لا يعتمد على تشغيل نيكسوس أو مزود الذكاء الاصطناعي.
+    if await handle_nexus_forget_command(message, chat.id, user, text):
         return
 
     nexus_enabled = nexus_is_enabled(chat.id)
