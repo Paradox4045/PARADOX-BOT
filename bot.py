@@ -5725,6 +5725,19 @@ def _nexus_memory_tokens(text):
     }
 
 
+def _nexus_conversation_for_user(history, user_id, limit=12):
+    """Return only tagged turns belonging to this member; never replay another member's chat."""
+    if not isinstance(history, list):
+        return []
+    uid = str(user_id)
+    own_turns = [
+        item for item in history
+        if isinstance(item, dict) and str(item.get("user_id", "")) == uid
+        and item.get("role") in ("user", "model")
+    ]
+    return own_turns[-max(1, int(limit)):]
+
+
 def _nexus_relevant_facts(info, user_id, query, limit=6, include_user=False):
     query_tokens = _nexus_memory_tokens(query)
     ranked = []
@@ -6258,10 +6271,11 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
     history.append(user_history_entry)
     history[:] = history[-12:]
 
+    # The persisted list is group-local for backward compatibility, but prompt
+    # history must be member-local. Untagged legacy turns are excluded safely.
+    personal_history = _nexus_conversation_for_user(history, user.id)
     contents = []
-    for item in history:
-        if not isinstance(item, dict):
-            continue
+    for item in personal_history:
         role = "model" if item.get("role") == "model" else "user"
         contents.append({
             "role": role,
