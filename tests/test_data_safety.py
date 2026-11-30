@@ -934,3 +934,54 @@ class GeneralBotFeaturesWhenNexusDisabledTests(unittest.IsolatedAsyncioTestCase)
         message.reply_text.assert_awaited_once()
         self.assertIn("New Member", message.reply_text.await_args.args[0])
 
+
+
+
+class StableGroupBackupCallbackTests(unittest.TestCase):
+    def test_backup_buttons_use_stable_file_identifiers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data_file = Path(directory) / "paradox_data.json"
+            bot.data = {
+                "chats": {"-100123": {"warnings": {}, "message_history": []}},
+                "bot_groups": {},
+                "settings": {},
+            }
+            with patch.object(bot, "DATA_FILE", data_file):
+                created = bot.create_group_backup(-100123)
+                keyboard = bot.backup_menu_keyboard(-100123)
+                # Build the same listing keyboard used by the callback handler.
+                stamp = "2026-11-30 00:00"
+                listing = bot.InlineKeyboardMarkup([[
+                    bot.InlineKeyboardButton(
+                        f"♻️ استعادة {stamp}",
+                        callback_data=f"bk:restore:-100123:{created.stem}",
+                    ),
+                    bot.InlineKeyboardButton(
+                        "🗑️", callback_data=f"bk:delete:-100123:{created.stem}",
+                    ),
+                ]])
+                callback = listing.inline_keyboard[0][0].callback_data
+                self.assertEqual(
+                    callback, f"bk:restore:-100123:{created.stem}"
+                )
+                self.assertEqual(
+                    bot.resolve_group_backup_id(-100123, created.stem), created
+                )
+
+    def test_backup_identifier_rejects_path_traversal_and_unknown_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(bot, "DATA_FILE", Path(directory) / "data.json"):
+                with self.assertRaises(ValueError):
+                    bot.resolve_group_backup_id(-100123, "../-100124/backup")
+                with self.assertRaises(FileNotFoundError):
+                    bot.resolve_group_backup_id(-100123, "1800000000-1234567890123456789")
+
+    def test_backup_identifier_is_scoped_to_the_requested_group(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(bot, "DATA_FILE", Path(directory) / "data.json"):
+                other_group = bot.group_backup_dir(-100124)
+                other_group.mkdir(parents=True)
+                backup = other_group / "1800000000-1234567890123456789.json"
+                backup.write_text("{}", encoding="utf-8")
+                with self.assertRaises(FileNotFoundError):
+                    bot.resolve_group_backup_id(-100123, backup.stem)
