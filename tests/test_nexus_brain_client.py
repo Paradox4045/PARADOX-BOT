@@ -123,6 +123,43 @@ class TestNexusBrainClient(unittest.IsolatedAsyncioTestCase):
             {"user_id": "321", "chat_id": "-200", "message": "هلا شلونكم"},
         )
 
+    async def test_submit_timeout_resolves_existing_update_by_id(self):
+        def fake_post(*args, **kwargs):
+            raise __import__("requests").Timeout("acknowledgement lost")
+
+        def fake_get(url, headers, timeout):
+            return FakeResponse({"update_id": "125", "status": "pending"})
+
+        with patch("nexus_brain_client.requests.post", fake_post), patch(
+            "nexus_brain_client.requests.get", fake_get
+        ):
+            client = NexusBrainClient("https://brain.example", "token")
+            result = await client.submit_update(
+                update_id=125, user_id=7, chat_id=-7, message="hello"
+            )
+
+        self.assertTrue(result["accepted"])
+        self.assertEqual(result["status"], "pending")
+        self.assertFalse(result["created"])
+
+    async def test_submit_timeout_with_unavailable_status_is_marked_uncertain(self):
+        from nexus_brain_client import NexusBrainSubmissionUncertain
+
+        def fake_post(*args, **kwargs):
+            raise __import__("requests").Timeout("acknowledgement lost")
+
+        def fake_get(*args, **kwargs):
+            raise __import__("requests").ConnectionError("brain unavailable")
+
+        with patch("nexus_brain_client.requests.post", fake_post), patch(
+            "nexus_brain_client.requests.get", fake_get
+        ):
+            client = NexusBrainClient("https://brain.example", "token")
+            with self.assertRaises(NexusBrainSubmissionUncertain):
+                await client.submit_update(
+                    update_id=126, user_id=7, chat_id=-7, message="hello"
+                )
+
     def test_client_requires_both_environment_values(self):
         with patch.dict(os.environ, {"NEXUS_BRAIN_URL": "https://brain.example"}, clear=False):
             os.environ.pop("NEXUS_BRAIN_API_TOKEN", None)
