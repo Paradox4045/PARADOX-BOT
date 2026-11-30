@@ -4809,9 +4809,10 @@ async def scheduled_group_worker(application):
         for raw_chat_id in list(data.get("chats", {})):
             try:
                 chat_id = int(raw_chat_id)
-                if not nexus_is_enabled(chat_id) or chat_data(chat_id).get("bot_paused", False):
-                    continue
                 info = chat_data(chat_id)
+                if info.get("bot_paused", False):
+                    continue
+                # تعطيل نيكسوس لا يوقف وظائف البوت العامة أو انتهاء العقوبات المؤقتة.
                 await expire_temporary_moderation(chat_id, now, application)
                 cleanup_expired_game_states(info, now)
                 due = [
@@ -4860,7 +4861,11 @@ async def scheduled_group_worker(application):
                         info["next_protection_report_at"] = now + 300
                         logger.exception("Daily protection report failed for %s", chat_id)
                     save_data()
-                if info.get("nexus_daily_report_enabled", False) and int(info.get("nexus_next_daily_report_at", 0)) <= now:
+                if (
+                    nexus_is_enabled(chat_id)
+                    and info.get("nexus_daily_report_enabled", False)
+                    and int(info.get("nexus_next_daily_report_at", 0)) <= now
+                ):
                     try:
                         await application.bot.send_message(chat_id=chat_id, text=nexus_daily_report(chat_id))
                         info["nexus_next_daily_report_at"] = now + 86400
@@ -4876,7 +4881,7 @@ async def scheduled_group_worker(application):
             try:
                 chat_id = int(raw_chat_id)
                 info = chat_data(chat_id)
-                if info.get("bot_paused", False) or not nexus_is_enabled(chat_id):
+                if info.get("bot_paused", False):
                     continue
                 if info.get("auto_backup_enabled", False) and int(info.get("next_auto_backup_at", 0)) <= now:
                     create_group_backup(chat_id, automatic=True)
