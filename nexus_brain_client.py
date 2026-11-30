@@ -142,6 +142,78 @@ class NexusBrainClient:
             content=content,
         )
 
+
+    def _search_shared_group_memory_sync(self, *, chat_id, limit=30):
+        response = requests.post(
+            f"{self.base_url}/v1/group-memory/search",
+            headers=self.headers,
+            json={"chat_id": str(chat_id), "limit": int(limit)},
+            timeout=self.request_timeout,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def search_shared_group_memory(self, *, chat_id, limit=30):
+        return await asyncio.to_thread(
+            self._search_shared_group_memory_sync,
+            chat_id=chat_id,
+            limit=limit,
+        )
+
+    def _write_shared_group_memory_sync(
+        self, *, chat_id, requester_user_id, category, content
+    ):
+        response = requests.post(
+            f"{self.base_url}/v1/group-memory",
+            headers=self.headers,
+            json={
+                "chat_id": str(chat_id),
+                "requester_user_id": str(requester_user_id),
+                "category": str(category)[:64],
+                "content": str(content)[:4000],
+            },
+            timeout=self.request_timeout,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def write_shared_group_memory(
+        self, *, chat_id, requester_user_id, category="group_rule", content
+    ):
+        return await asyncio.to_thread(
+            self._write_shared_group_memory_sync,
+            chat_id=chat_id,
+            requester_user_id=requester_user_id,
+            category=category,
+            content=content,
+        )
+
+    def _delete_shared_group_memory_sync(
+        self, *, chat_id, requester_user_id, category=None
+    ):
+        response = requests.post(
+            f"{self.base_url}/v1/group-memory/delete",
+            headers=self.headers,
+            json={
+                "chat_id": str(chat_id),
+                "requester_user_id": str(requester_user_id),
+                "category": category,
+            },
+            timeout=self.request_timeout,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def delete_shared_group_memory(
+        self, *, chat_id, requester_user_id, category=None
+    ):
+        return await asyncio.to_thread(
+            self._delete_shared_group_memory_sync,
+            chat_id=chat_id,
+            requester_user_id=requester_user_id,
+            category=category,
+        )
+
     def _forget_memory_sync(self, *, user_id):
         user_id = str(user_id)
         response = requests.post(
