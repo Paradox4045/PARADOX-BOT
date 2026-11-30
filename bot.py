@@ -561,8 +561,11 @@ def create_group_backup(chat_id, automatic=False):
 
 
 def restore_group_backup(chat_id, backup_path):
-    """يرفض أي نسخة لا تحمل معرّف المجموعة المطلوبة."""
-    with Path(backup_path).open("r", encoding="utf-8") as source:
+    """يرفض النسخ التالفة أو التابعة لمجموعة أخرى قبل تعديل البيانات الحية."""
+    backup_path = Path(backup_path)
+    if backup_path.stat().st_size > MAX_FULL_BACKUP_BYTES:
+        raise ValueError("Group backup is too large")
+    with backup_path.open("r", encoding="utf-8") as source:
         payload = json.load(source)
     if (
         not isinstance(payload, dict)
@@ -571,7 +574,12 @@ def restore_group_backup(chat_id, backup_path):
         or not isinstance(payload.get("group"), dict)
     ):
         raise ValueError("Backup does not belong to this group")
-    data.setdefault("chats", {})[str(int(chat_id))] = payload["group"]
+    group_key = str(int(chat_id))
+    validated = validate_full_backup({
+        "chats": {group_key: payload["group"]},
+        "settings": {},
+    })
+    data.setdefault("chats", {})[group_key] = validated["chats"][group_key]
     chat_data(chat_id)
     rebuild_message_history(chat_id)
     chat_id_int = int(chat_id)
