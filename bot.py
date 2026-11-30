@@ -5758,9 +5758,9 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
         if context_lines:
             brain_message = (
                 "سياق حديث من المجموعة الحالية لفهم تسلسل الحديث فقط؛ "
-                "لا تنسب كلام الأعضاء إلى صاحب الرسالة الحالية:\\n"
-                + "\\n".join(context_lines)
-                + "\\n\\nرسالة العضو الحالية:\\n"
+                "لا تنسب كلام الأعضاء إلى صاحب الرسالة الحالية:\n"
+                + "\n".join(context_lines)
+                + "\n\nرسالة العضو الحالية:\n"
                 + prompt
             )
         brain_message = brain_message[:8000]
