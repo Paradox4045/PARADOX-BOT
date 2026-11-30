@@ -1786,7 +1786,10 @@ async def show_role_assignment(message, chat_id, actor, target, role, context):
         await message.reply_text("⛔ ما أگدر أعيّن نفسك أو حساب بوت كرتبة إدارية.")
         return
     target_member = await get_member(chat_id, target.id, context)
-    if target_member and target_member.status == "creator" and role != "owner":
+    if not is_active_group_member(target_member):
+        await message.reply_text("⛔ لازم يكون العضو موجوداً حالياً بالمجموعة قبل منحه رتبة.")
+        return
+    if target_member.status == "creator" and role != "owner":
         await message.reply_text("⛔ منشئ المجموعة يبقى المالك الأصلي ولا يمكن منحه رتبة أدنى.")
         return
     if role == "owner" and not await is_group_owner(chat_id, actor.id, context):
