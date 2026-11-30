@@ -1,4 +1,5 @@
 import os
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -183,6 +184,38 @@ class NexusMemoryTests(unittest.TestCase):
         self.assertEqual(info["nexus_group_context"], [])
         self.assertTrue(message.replies)
         self.assertIn("مسحت بياناتك الشخصية", message.replies[0])
+    def test_forget_member_data_scrubs_local_group_and_preimport_backups(self):
+        chat_id = -1005003
+        group = {
+            "nexus_facts": [
+                {"scope": "user", "user_id": "111", "text": "private"},
+                {"scope": "user", "user_id": "222", "text": "other"},
+            ],
+            "nexus_group_context": [{"user_id": "111", "text": "private context"}],
+        }
+        with patch.object(bot, "DATA_FILE", self.data_path):
+            folder = bot.group_backup_dir(chat_id)
+            folder.mkdir(parents=True)
+            group_path = folder / "1234567890-1234567890123456789.json"
+            group_payload = {
+                "format": "PARADOX_GROUP_BACKUP_V1",
+                "chat_id": str(chat_id),
+                "group": json.loads(json.dumps(group)),
+            }
+            group_path.write_text(json.dumps(group_payload), encoding="utf-8")
+            full_path = self.data_path.with_name(self.data_path.name + ".pre-import-123.bak")
+            full_path.write_text(json.dumps({"chats": {str(chat_id): json.loads(json.dumps(group))}}), encoding="utf-8")
+
+            result = bot._nexus_forget_member_backups(chat_id, 111)
+
+        self.assertEqual(result, {"group_backups": 1, "pre_import_backups": 1, "unreadable": 0})
+        cleaned_group = json.loads(group_path.read_text(encoding="utf-8"))["group"]
+        cleaned_full = json.loads(full_path.read_text(encoding="utf-8"))["chats"][str(chat_id)]
+        for cleaned in (cleaned_group, cleaned_full):
+            self.assertEqual(cleaned["nexus_facts"], [
+                {"scope": "user", "user_id": "222", "text": "other"},
+            ])
+            self.assertEqual(cleaned["nexus_group_context"], [])
     def test_jamendo_skips_tracks_without_download_permission(self):
         class FakeResponse:
             status_code = 200
