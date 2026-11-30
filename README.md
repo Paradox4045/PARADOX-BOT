@@ -26,7 +26,9 @@ When both values are present:
 - “تذكر للمجموعة ...” stores group-owned shared memory only after the bot verifies
   the sender is a group administrator. “ذاكرة المجموعة” and “العقل الجماعي” read
   facts for the current chat only. “امسح ذاكرة المجموعة” deletes shared facts only
-  after administrator verification. These shared facts are separate from members'
+  after administrator verification. Legacy local group facts are migrated in batches
+  of at most 10 only when their original author is still a current Telegram/internal
+  group administrator; unverifiable authors are not migrated. These shared facts are separate from members'
   personal memories and are included in AI context only for their originating group.
 - The bot reports failure rather than claiming a memory operation succeeded if the
   brain cannot confirm it.
