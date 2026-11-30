@@ -80,6 +80,31 @@ class NexusAIFailoverTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((answer, provider), ("Groq", "backup"))
         await asyncio.wait_for(cancelled.wait(), timeout=0.2)
 
+    async def test_simultaneous_loser_exception_is_retrieved(self):
+        loop = asyncio.get_running_loop()
+        unhandled = []
+        previous_handler = loop.get_exception_handler()
+        loop.set_exception_handler(lambda _loop, context: unhandled.append(context))
+        try:
+            async def fail_primary():
+                raise RuntimeError("primary unavailable")
+
+            async def winning_backup():
+                return "winner"
+
+            async def losing_backup():
+                await asyncio.sleep(0)
+                raise RuntimeError("losing backup unavailable")
+
+            answer, provider = await first_valid_response(
+                fail_primary, winning_backup, losing_backup, delay_seconds=7
+            )
+            await asyncio.sleep(0)
+            self.assertEqual((answer, provider), ("winner", "backup"))
+            self.assertEqual(unhandled, [])
+        finally:
+            loop.set_exception_handler(previous_handler)
+
     async def test_slow_primary_can_win_if_backup_fails(self):
         async def primary():
             await asyncio.sleep(0.04)
