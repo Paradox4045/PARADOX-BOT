@@ -92,6 +92,28 @@ class NexusBrainClient:
         response.raise_for_status()
         return response.json()
 
+    def _search_memory_sync(self, *, user_id, chat_id, limit=12):
+        response = requests.post(
+            f"{self.base_url}/v1/memory/search",
+            headers=self.headers,
+            json={
+                "user_id": str(user_id),
+                "chat_id": str(chat_id),
+                "limit": int(limit),
+            },
+            timeout=self.request_timeout,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def search_memory(self, *, user_id, chat_id, limit=12):
+        return await asyncio.to_thread(
+            self._search_memory_sync,
+            user_id=user_id,
+            chat_id=chat_id,
+            limit=limit,
+        )
+
     def _write_memory_sync(self, *, scope, user_id, chat_id, content):
         payload = {
             "scope": scope,
