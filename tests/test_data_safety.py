@@ -243,6 +243,18 @@ class DataSafetyTests(unittest.TestCase):
         self.original_data = bot.data
         self.addCleanup(setattr, bot, "data", self.original_data)
 
+    def test_nexus_enabled_check_tolerates_malformed_group_records(self):
+        bot.data = {
+            "chats": {
+                "-1001": None,
+                "-1002": ["invalid"],
+            },
+            "bot_groups": {},
+            "settings": {},
+        }
+        self.assertTrue(bot.nexus_is_enabled(-1001))
+        self.assertTrue(bot.nexus_is_enabled(-1002))
+
     def test_malformed_group_sections_are_repaired_without_cross_group_sharing(self):
         bot.data = {
             "chats": {
