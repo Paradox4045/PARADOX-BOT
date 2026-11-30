@@ -129,6 +129,11 @@ class NexusMemoryTests(unittest.TestCase):
                 {"user_id": 222, "text": "other recap"},
             ],
             "activity": {"111": {"count": 10}, "222": {"count": 20}},
+            "nexus_reputation": {"111": {"points": 12}, "222": {"points": 30}},
+            "nexus_challenges": {
+                "daily": {"today": {"participants": {"111": {"score": 3}, "222": {"score": 5}}}},
+                "weekly": {"week": {"participants": {"111": {"score": 8}}}},
+            },
             "nexus_memory": [
                 {"role": "user", "user_id": "111", "text": "one turn"},
                 {"role": "model", "user_id": "111", "text": "one reply"},
@@ -141,7 +146,7 @@ class NexusMemoryTests(unittest.TestCase):
 
         self.assertEqual(removed, {
             "facts": 1, "group_context": 1, "member_profile": 1,
-            "recap_messages": 1, "activity": 1, "conversation_turns": 2,
+            "recap_messages": 1, "activity": 1, "conversation_turns": 2, "reputation": 1, "challenge_entries": 2,
         })
         self.assertEqual(info["nexus_facts"], [
             {"scope": "user", "user_id": "222", "text": "private two"},
@@ -151,6 +156,9 @@ class NexusMemoryTests(unittest.TestCase):
         self.assertEqual(set(info["nexus_member_profiles"]), {"222"})
         self.assertEqual(info["recap_history"][0]["user_id"], 222)
         self.assertEqual(set(info["activity"]), {"222"})
+        self.assertEqual(set(info["nexus_reputation"]), {"222"})
+        self.assertEqual(info["nexus_challenges"]["daily"]["today"]["participants"], {"222": {"score": 5}})
+        self.assertEqual(info["nexus_challenges"]["weekly"]["week"]["participants"], {})
         self.assertEqual(info["nexus_memory"], [
             {"role": "user", "user_id": "222", "text": "other turn"},
             {"role": "user", "text": "legacy untagged turn"},
