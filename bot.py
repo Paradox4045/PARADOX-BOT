@@ -517,6 +517,16 @@ def list_group_backups(chat_id):
     return sorted(folder.glob("*.json"), key=lambda item: item.stat().st_mtime, reverse=True)
 
 
+def resolve_group_backup_id(chat_id, backup_id):
+    """Resolve a stable backup filename without allowing path traversal."""
+    if not isinstance(backup_id, str) or not re.fullmatch(r"\\d{10}-\\d{19}", backup_id):
+        raise ValueError("Invalid backup identifier")
+    target = group_backup_dir(chat_id) / f"{backup_id}.json"
+    if not target.is_file():
+        raise FileNotFoundError("Backup no longer exists")
+    return target
+
+
 def create_group_backup(chat_id, automatic=False):
     """يحفظ بيانات مجموعة واحدة فقط، دون بيانات أو إعدادات المجموعات الأخرى."""
     raw_chat_id = str(int(chat_id))
@@ -2451,8 +2461,8 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             for index, item in enumerate(backups[:10]):
                 stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(item.stat().st_mtime))
                 rows.append([
-                    InlineKeyboardButton(f"♻️ استعادة {stamp}", callback_data=f"bk:restore:{chat_id}:{index}"),
-                    InlineKeyboardButton("🗑️", callback_data=f"bk:delete:{chat_id}:{index}"),
+                    InlineKeyboardButton(f"♻️ استعادة {stamp}", callback_data=f"bk:restore:{chat_id}:{item.stem}"),
+                    InlineKeyboardButton("🗑️", callback_data=f"bk:delete:{chat_id}:{item.stem}"),
                 ])
             rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"bk:menu:{chat_id}")])
             await query.answer()
@@ -2465,11 +2475,9 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         if operation in ("restore", "delete"):
             try:
-                index = int(parts[3])
-                backups = list_group_backups(chat_id)
-                if index < 0 or index >= min(len(backups), 10):
-                    raise ValueError("Backup index out of range")
-                selected = backups[index]
+                if len(parts) != 4:
+                    raise ValueError("Invalid backup callback")
+                selected = resolve_group_backup_id(chat_id, parts[3])
                 if operation == "restore":
                     # Save current state first, so a mistaken restore can be reversed.
                     create_group_backup(chat_id, automatic=False)
