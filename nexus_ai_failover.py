@@ -4,11 +4,14 @@ import asyncio
 
 
 async def _cancel_and_wait(tasks):
-    pending = [task for task in tasks if not task.done()]
+    all_tasks = list(tasks)
+    pending = [task for task in all_tasks if not task.done()]
     for task in pending:
         task.cancel()
-    if pending:
-        await asyncio.gather(*pending, return_exceptions=True)
+    # Gather completed tasks too: a simultaneous losing provider may already
+    # have failed, and its exception must be retrieved to avoid task leaks.
+    if all_tasks:
+        await asyncio.gather(*all_tasks, return_exceptions=True)
 
 
 async def first_valid_response(
