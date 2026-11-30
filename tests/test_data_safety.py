@@ -41,6 +41,29 @@ class TemporaryModerationTests(unittest.IsolatedAsyncioTestCase):
         save.assert_called_once()
 
 
+class NexusOwnerActionSafetyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_ai_moderation_cannot_target_an_internal_group_owner(self):
+        bot_member = SimpleNamespace(status="administrator", can_restrict_members=True)
+        target_user = SimpleNamespace(id=42, full_name="Internal Owner")
+        target_member = SimpleNamespace(status="member", user=target_user)
+        fake_bot = SimpleNamespace(
+            id=999,
+            get_chat_member=AsyncMock(side_effect=[bot_member, target_member]),
+            restrict_chat_member=AsyncMock(),
+        )
+        context = SimpleNamespace(bot=fake_bot)
+        pending = {"action": "mute", "target_id": 42, "target_name": "Internal Owner"}
+        with (
+            patch.object(bot, "chat_data", return_value={"muted": {}, "warnings": {}}),
+            patch.object(bot, "is_group_owner", new=AsyncMock(return_value=True)),
+            patch.object(bot, "restrict_member_safely", new=AsyncMock()) as restrict,
+        ):
+            with self.assertRaises(bot.TelegramError):
+                await bot.execute_nexus_owner_action(-1001, pending, context, SimpleNamespace(id=7))
+        restrict.assert_not_awaited()
+        self.assertEqual(pending["action"], "mute")
+
+
 class RoleAssignmentSafetyTests(unittest.IsolatedAsyncioTestCase):
     async def test_private_report_recipients_exclude_departed_internal_admins(self):
         active_member = SimpleNamespace(status="member")
