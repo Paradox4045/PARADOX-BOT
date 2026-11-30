@@ -8264,65 +8264,65 @@ async def moderate(update, context):
         return
 
     text = message.text or message.caption or ""
-    # الإيقاف الكامل يسبق كل وظائف نيكسوس؛ لا يبقى إلا أمر التشغيل/الإيقاف المخوّل.
+    # الإيقاف الكامل يسبق جميع الوظائف؛ لا يبقى إلا أمر التشغيل المخوّل.
     if await handle_bot_pause_control(message, chat, user, context):
         return
-    # أوامر التفعيل والتعطيل تبقى متاحة حتى عندما يكون نيكسوس متوقفاً.
+    # يمكن تغيير حالة نيكسوس حتى وهو معطّل.
     if await handle_nexus_control(update, context):
         return
-    if not nexus_is_enabled(chat.id):
-        return
-    # لا موافقات ولا تنفيذ إداري أثناء التعطيل الشامل.
-    if await handle_nexus_owner_text_approval(message, chat, user, context, text):
-        return
-    if await nexus_owner_command_brain(update, context):
-        return
 
-    track_group_message(message)
+    nexus_enabled = nexus_is_enabled(chat.id)
+    if nexus_enabled:
+        # هذه الموافقات والأوامر تخص عقل نيكسوس فقط، ولا توقف إدارة المجموعة.
+        if await handle_nexus_owner_text_approval(message, chat, user, context, text):
+            return
+        if await nexus_owner_command_brain(update, context):
+            return
+        track_group_message(message)
+        nexus_award_reputation(chat.id, user)
+
     chat_data(chat.id)["title"] = chat.title or str(chat.id)
+    # إحصائيات نشاط المجموعة ميزة عامة وتبقى مستقلة عن تشغيل نيكسوس.
     await count_activity(chat.id, user)
-    nexus_award_reputation(chat.id, user)
 
-    if normalize_game_text(text).strip() == "فاتني شنو":
-        await handle_recap_request(message, user, context)
-        return
+    if nexus_enabled:
+        if normalize_game_text(text).strip() == "فاتني شنو":
+            await handle_recap_request(message, user, context)
+            return
 
-    # أوامر الملف الشخصي: حرف الألف العربي وحده أو كلمة ايدي فقط.
-    profile_command = exact_profile_command(text)
-    if profile_command:
-        await show_member_profile(message, chat.id, user, context)
-        return
+        # أوامر الملف الشخصي: حرف الألف العربي وحده أو كلمة ايدي فقط.
+        profile_command = exact_profile_command(text)
+        if profile_command:
+            await show_member_profile(message, chat.id, user, context)
+            return
 
-    if await handle_nexus_feature_commands(message, chat.id, user, text, context):
-        return
+        if await handle_nexus_feature_commands(message, chat.id, user, text, context):
+            return
 
-    # Resolve the current daily challenge without intercepting unrelated conversation.
-    if text.strip().isdigit():
-        today = time.strftime("%Y-%m-%d")
-        challenge = nexus_feature_defaults(chat_data(chat.id))["nexus_challenges"].get("daily", {}).get(today, {})
-        if challenge.get("answer") and str(text.strip()) == str(challenge.get("answer")):
-            winners = challenge.setdefault("participants", {})
-            if not winners:
-                winners[str(user.id)] = {"name": user.full_name, "time": int(time.time())}
-                record = chat_data(chat.id)["nexus_reputation"].setdefault(str(user.id), {"name": user.full_name, "points": 0, "messages": 0})
-                record["points"] = int(record.get("points", 0)) + 5
-                save_data()
-                await message.reply_text(f"🏆 إجابة صحيحة يا {user.first_name}! ربحت 5 نقاط سمعة.")
-                return
+        # Resolve the current daily challenge without intercepting unrelated conversation.
+        if text.strip().isdigit():
+            today = time.strftime("%Y-%m-%d")
+            challenge = nexus_feature_defaults(chat_data(chat.id))["nexus_challenges"].get("daily", {}).get(today, {})
+            if challenge.get("answer") and str(text.strip()) == str(challenge["answer"]):
+                winners = challenge.setdefault("participants", {})
+                if not winners:
+                    winners[str(user.id)] = {"name": user.full_name, "time": int(time.time())}
+                    record = chat_data(chat.id)["nexus_reputation"].setdefault(str(user.id), {"name": user.full_name, "points": 0, "messages": 0})
+                    record["points"] = int(record.get("points", 0)) + 5
+                    save_data()
+                    await message.reply_text(f"🏆 إجابة صحيحة يا {user.first_name}! ربحت 5 نقاط سمعة.")
+                    return
 
+        # طلبات الحذف وموافقات مالك المجموعة من وظائف نيكسوس.
+        if await handle_nexus_delete_request(message, chat.id, user, context, text):
+            return
 
-    # معالجة طلبات الحذف وموافقات مالك المجموعة قبل أوامر المجموعة والذكاء الاصطناعي.
-    if await handle_nexus_delete_request(message, chat.id, user, context, text):
-        return
-
+    # تبقى أوامر PARADOX العامة والألعاب والحماية فعالة حتى عند تعطيل نيكسوس.
     if await handle_group_text_commands(update, context):
         return
 
     if await handle_game_text(message, chat.id, user, text, context):
         return
-
-    # الرد الترحيبي التلقائي عند ذكر اسم نيكسوس متوقف.
-    # تبقى أوامر NEXUS CORE ومعالجة بقية رسائل المجموعة فعالة.
 
     song_match = SONG_PATTERN.match(text)
     if song_match:
@@ -8330,22 +8330,25 @@ async def moderate(update, context):
         return
 
     if await is_admin(chat.id, user.id, context) or assigned_role(chat.id, user.id) in ROLE_ORDER:
-        if text:
-            track_nexus_group_context(chat.id, user, text)
-        await nexus_ai_reply(message, chat.id, user, text, context)
+        if nexus_enabled:
+            if text:
+                track_nexus_group_context(chat.id, user, text)
+            await nexus_ai_reply(message, chat.id, user, text, context)
         return
 
     locks = chat_data(chat.id)["locks"]
     if str(user.id) in chat_data(chat.id).get("protection_exemptions", []):
-        if text:
-            track_nexus_group_context(chat.id, user, text)
-        await nexus_ai_reply(message, chat.id, user, text, context)
+        if nexus_enabled:
+            if text:
+                track_nexus_group_context(chat.id, user, text)
+            await nexus_ai_reply(message, chat.id, user, text, context)
         return
     emergency_mode = bool(chat_data(chat.id).get("nexus_emergency_mode", False))
     if not chat_data(chat.id).get("protection_enabled", True) and not emergency_mode:
-        if text:
-            track_nexus_group_context(chat.id, user, text)
-        await nexus_ai_reply(message, chat.id, user, text, context)
+        if nexus_enabled:
+            if text:
+                track_nexus_group_context(chat.id, user, text)
+            await nexus_ai_reply(message, chat.id, user, text, context)
         return
     blocked = None
 
@@ -8358,7 +8361,7 @@ async def moderate(update, context):
     elif locks.get("stickers") and message.sticker:
         blocked = "إرسال الملصقات مقفول"
     elif locks.get("voice") and (message.voice or message.audio):
-        blocked = "إرسال الصوتيات مقفول"
+        blocked = "إرسال الصوتيات مقفولة"
     elif locks.get("polls") and message.poll:
         blocked = "الاستطلاعات مقفولة"
     elif (locks.get("forwards") or emergency_mode) and getattr(message, "forward_origin", None):
@@ -8404,7 +8407,7 @@ async def moderate(update, context):
         )
         return
 
-    # الحماية الذكية: كشف الرسائل المتطابقة والمتشابهة
+    # الحماية الذكية: كشف الرسائل المتطابقة والمتشابهة.
     if locks.get("spam", True) and text:
         if is_duplicate_message(chat.id, user.id, text):
             try:
@@ -8449,12 +8452,11 @@ async def moderate(update, context):
             )
             return
 
-    # نسجل سياق الرسائل السليمة حتى يفهم نيكسوس الحوار المتبادل داخل هذه المجموعة.
-    if text:
-        track_nexus_group_context(chat.id, user, text)
-
-    # بعد فحوص الحماية، يرد نيكسوس عند مناداته أو يشارك باعتدال إذا كان التفاعل الاجتماعي مفعلاً.
-    await nexus_ai_reply(message, chat.id, user, text, context)
+    # سياق المحادثة والردود التلقائية تابعان لنيكسوس فقط.
+    if nexus_enabled:
+        if text:
+            track_nexus_group_context(chat.id, user, text)
+        await nexus_ai_reply(message, chat.id, user, text, context)
 
 
 # =========================================================
