@@ -76,6 +76,53 @@ class TestNexusBrainClient(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["status"], "failed")
         self.assertEqual(result["error"], "budget exhausted")
 
+    async def test_write_memory_uses_correct_scope_and_identity(self):
+        captured = {}
+
+        def fake_post(url, headers, json, timeout):
+            captured.update(url=url, payload=json)
+            return FakeResponse({"id": "memory-1", "scope": "global"})
+
+        with patch("nexus_brain_client.requests.post", fake_post):
+            client = NexusBrainClient("https://brain.example", "token")
+            await client.write_memory(
+                scope="global",
+                user_id=987,
+                chat_id=-100,
+                content="يفضل الرد المختصر",
+            )
+
+        self.assertEqual(captured["url"], "https://brain.example/v1/memory")
+        self.assertEqual(
+            captured["payload"],
+            {
+                "scope": "global",
+                "user_id": "987",
+                "category": "general",
+                "content": "يفضل الرد المختصر",
+            },
+        )
+
+    async def test_learn_memory_uses_selective_memory_endpoint(self):
+        captured = {}
+
+        def fake_post(url, headers, json, timeout):
+            captured.update(url=url, payload=json)
+            return FakeResponse({"saved": False, "reason": "not_a_candidate"})
+
+        with patch("nexus_brain_client.requests.post", fake_post):
+            client = NexusBrainClient("https://brain.example", "token")
+            result = await client.learn_memory(
+                user_id=321, chat_id=-200, message="هلا شلونكم"
+            )
+
+        self.assertFalse(result["saved"])
+        self.assertEqual(captured["url"], "https://brain.example/v1/memory/learn")
+        self.assertEqual(
+            captured["payload"],
+            {"user_id": "321", "chat_id": "-200", "message": "هلا شلونكم"},
+        )
+
     def test_client_requires_both_environment_values(self):
         with patch.dict(os.environ, {"NEXUS_BRAIN_URL": "https://brain.example"}, clear=False):
             os.environ.pop("NEXUS_BRAIN_API_TOKEN", None)
