@@ -519,7 +519,7 @@ def list_group_backups(chat_id):
 
 def resolve_group_backup_id(chat_id, backup_id):
     """Resolve a stable backup filename without allowing path traversal."""
-    if not isinstance(backup_id, str) or not re.fullmatch(r"\\d{10}-\\d{19}", backup_id):
+    if not isinstance(backup_id, str) or not re.fullmatch(r"\d{10}-\d{19}", backup_id):
         raise ValueError("Invalid backup identifier")
     target = group_backup_dir(chat_id) / f"{backup_id}.json"
     if not target.is_file():
