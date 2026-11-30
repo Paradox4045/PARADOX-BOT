@@ -5452,6 +5452,20 @@ def track_nexus_group_context(chat_id, user, text):
     save_data()
 
 
+async def _learn_nexus_brain_memory(client, user_id, chat_id, message):
+    """Run the brain's conservative memory gate without delaying the Telegram reply."""
+    try:
+        result = await client.learn_memory(
+            user_id=user_id,
+            chat_id=chat_id,
+            message=message,
+        )
+        if result.get("saved"):
+            logger.info("NEXUS-BRAIN saved a selective memory for user %s", user_id)
+    except Exception:
+        logger.exception("NEXUS-BRAIN selective memory learning failed")
+
+
 async def _deliver_nexus_brain_reply(
     client, update_id, chat_id, message_id, message_thread_id, context
 ):
@@ -5651,6 +5665,19 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
 
         scope = "group" if group_fact else "user"
         fact_text = re.sub(r"^(?:للمجموعة)\s*", "", fact_text, flags=re.I).strip()
+        if brain_client is not None:
+            try:
+                await brain_client.write_memory(
+                    scope="group" if group_fact else "global",
+                    user_id=user.id,
+                    chat_id=chat_id,
+                    content=fact_text,
+                )
+                await message.reply_text("حفظتها بذاكرة نيكسوس المستقلة. 🧠")
+                return True
+            except Exception:
+                logger.exception("NEXUS-BRAIN explicit memory write failed; using local fallback")
+
         if _nexus_store_fact(info, fact_text, user, scope):
             await message.reply_text("حفظتها بالذاكرة، وأرجعلها من نحتاجها. 🧠")
         else:
@@ -5720,6 +5747,12 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
                     message.message_id,
                     getattr(message, "message_thread_id", None),
                     context,
+                ),
+                update=None,
+            )
+            context.application.create_task(
+                _learn_nexus_brain_memory(
+                    brain_client, user.id, chat_id, prompt
                 ),
                 update=None,
             )
