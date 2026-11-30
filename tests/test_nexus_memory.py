@@ -80,6 +80,25 @@ class NexusMemoryTests(unittest.TestCase):
             [],
         )
 
+    def test_short_conversation_history_isolated_per_member(self):
+        history = [
+            {"role": "user", "user_id": "111", "text": "Member One: سر خاص"},
+            {"role": "model", "user_id": "111", "text": "رد العضو الأول"},
+            {"role": "user", "user_id": "222", "text": "Member Two: موضوع ثاني"},
+            {"role": "model", "user_id": "222", "text": "رد العضو الثاني"},
+            {"role": "user", "text": "legacy untagged conversation"},
+        ]
+
+        self.assertEqual(
+            bot._nexus_conversation_for_user(history, 111),
+            history[:2],
+        )
+        self.assertEqual(
+            bot._nexus_conversation_for_user(history, 222),
+            history[2:4],
+        )
+        self.assertEqual(bot._nexus_conversation_for_user(history, 333), [])
+
     def test_existing_short_memory_and_song_library_are_preserved(self):
         old_turns = [{"role": "user", "text": "Member: old topic"}]
         old_songs = {"track": {"name": "Track", "file_id": "telegram-file-id"}}
