@@ -76,6 +76,26 @@ class TestNexusBrainClient(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["status"], "failed")
         self.assertEqual(result["error"], "budget exhausted")
 
+    async def test_search_memory_is_scoped_to_current_user_and_group(self):
+        captured = {}
+
+        def fake_post(url, headers, json, timeout):
+            captured.update(url=url, payload=json)
+            return FakeResponse([{"scope": "global", "content": "likes concise replies"}])
+
+        with patch("nexus_brain_client.requests.post", fake_post):
+            client = NexusBrainClient("https://brain.example", "token")
+            result = await client.search_memory(
+                user_id=111, chat_id=-100111, limit=8
+            )
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(captured["url"], "https://brain.example/v1/memory/search")
+        self.assertEqual(
+            captured["payload"],
+            {"user_id": "111", "chat_id": "-100111", "limit": 8},
+        )
+
     async def test_write_memory_uses_correct_scope_and_identity(self):
         captured = {}
 
