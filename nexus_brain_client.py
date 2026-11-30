@@ -8,6 +8,10 @@ import time
 import requests
 
 
+class NexusBrainSubmissionUncertain(RuntimeError):
+    """POST may have reached the brain, but its acknowledgement was lost."""
+
+
 class NexusBrainClient:
     def __init__(self, base_url: str, api_token: str, request_timeout: tuple[int, int] = (5, 10)):
         self.base_url = base_url.rstrip("/")
@@ -27,19 +31,44 @@ class NexusBrainClient:
         return {"Authorization": f"Bearer {self.api_token}"}
 
     def _submit_sync(self, *, update_id, user_id, chat_id, message):
-        response = requests.post(
-            f"{self.base_url}/v1/inbox",
-            headers=self.headers,
-            json={
-                "update_id": str(update_id),
-                "user_id": str(user_id),
-                "chat_id": str(chat_id),
-                "message": str(message)[:8000],
-            },
-            timeout=self.request_timeout,
-        )
-        response.raise_for_status()
-        return response.json()
+        payload = {
+            "update_id": str(update_id),
+            "user_id": str(user_id),
+            "chat_id": str(chat_id),
+            "message": str(message)[:8000],
+        }
+        try:
+            response = requests.post(
+                f"{self.base_url}/v1/inbox",
+                headers=self.headers,
+                json=payload,
+                timeout=self.request_timeout,
+            )
+            response.raise_for_status()
+            return response.json()
+        except (requests.Timeout, requests.ConnectionError) as submit_error:
+            # The server may have committed the update before the response was lost.
+            # Resolve by update ID before the bot decides to use its local fallback.
+            try:
+                status_response = requests.get(
+                    f"{self.base_url}/v1/inbox/{update_id}",
+                    headers=self.headers,
+                    timeout=self.request_timeout,
+                )
+                if status_response.status_code == 404:
+                    raise submit_error
+                status_response.raise_for_status()
+                return {"accepted": True, "created": False, **status_response.json()}
+            except requests.HTTPError as status_error:
+                if getattr(status_error.response, "status_code", None) == 404:
+                    raise submit_error
+                raise NexusBrainSubmissionUncertain(
+                    "Inbox submission may have succeeded; status lookup failed"
+                ) from submit_error
+            except requests.RequestException as status_error:
+                raise NexusBrainSubmissionUncertain(
+                    "Inbox submission may have succeeded; status lookup failed"
+                ) from status_error
 
     async def submit_update(self, *, update_id, user_id, chat_id, message):
         """Persist a normalized Telegram update before returning control to the bot."""
