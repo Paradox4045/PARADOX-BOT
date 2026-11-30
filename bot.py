@@ -6419,18 +6419,11 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
                     "ما گدرت أتأكد من حذف ذاكرتك من الذاكرة المستقلة. ما راح أگولك تم قبل ما أتأكد."
                 )
                 return True
-        before = len(info.get("nexus_facts", []))
-        info["nexus_facts"] = [
-            fact for fact in info.get("nexus_facts", [])
-            if not (
-                isinstance(fact, dict)
-                and fact.get("scope") == "user"
-                and str(fact.get("user_id")) == str(user.id)
-            )
-        ]
-        save_data()
-        removed = before - len(info["nexus_facts"])
-        await message.reply_text("حذفت ذكرياتك وسياق محادثاتك المحفوظ من ذاكرة نيكسوس المستقلة." if brain_client is not None else f"تم حذف {removed} معلومة من ذاكرتك بهالمجموعة.")
+        # Reuse the audited local deletion path: it also scrubs group context and backups.
+        if await handle_nexus_forget_command(message, chat_id, user, raw_text):
+            if brain_client is not None:
+                await message.reply_text("وحذفت أيضاً ذكرياتك وسياق محادثاتك من ذاكرة نيكسوس المستقلة.")
+            return True
         return True
 
     if normalized_prompt == "ذاكرة المجموعة":
