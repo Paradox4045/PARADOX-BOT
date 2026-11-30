@@ -6309,12 +6309,16 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
         not api_key
         and not groq_api_key
         and brain_client is None
-        and normalize_message((text or "").strip())
-        not in ("امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي")
+        and not memory_control_request
     ):
         return False
 
     raw_text = (text or "").strip()
+    personal_memory_controls = (
+        "شنو تتذكر عني", "ذكرياتي", "ذاكرتي",
+        "امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي",
+    )
+    memory_control_request = normalize_message(raw_text) in personal_memory_controls
     replied_to_bot = bool(
         message.reply_to_message
         and message.reply_to_message.from_user
@@ -6342,7 +6346,7 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
         await message.reply_text("🛑 أوقفت المبادرة الاجتماعية، وأبقى أرد إذا تنادوني أو تردون على رسالتي.")
         return True
 
-    if not addressed and not replied_to_bot:
+    if not addressed and not replied_to_bot and not memory_control_request:
         if (
             not info.get("nexus_social_enabled", False)
             or not _nexus_social_candidate(raw_text)
