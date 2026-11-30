@@ -5607,15 +5607,29 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
     )
 
     if normalized_prompt in ("شنو تتذكر عني", "ذكرياتي", "ذاكرتي"):
-        own_facts = [
-            fact.get("text", "")
-            for fact in info.get("nexus_facts", [])
-            if isinstance(fact, dict)
-            and fact.get("scope") == "user"
-            and str(fact.get("user_id")) == str(user.id)
-        ]
+        own_facts = []
+        if brain_client is not None:
+            try:
+                memories = await brain_client.search_memory(
+                    user_id=user.id, chat_id=chat_id, limit=12
+                )
+                own_facts = [
+                    str(item.get("content", ""))
+                    for item in memories
+                    if isinstance(item, dict) and item.get("content")
+                ]
+            except Exception:
+                logger.exception("NEXUS-BRAIN memory retrieval failed; using local fallback")
         if not own_facts:
-            await message.reply_text("لحد هسه ما عندي ذكريات محفوظة إلك بهالمجموعة.")
+            own_facts = [
+                fact.get("text", "")
+                for fact in info.get("nexus_facts", [])
+                if isinstance(fact, dict)
+                and fact.get("scope") == "user"
+                and str(fact.get("user_id")) == str(user.id)
+            ]
+        if not own_facts:
+            await message.reply_text("لحد هسه ما عندي ذكريات محفوظة إلك.")
             return True
         try:
             await context.bot.send_message(
