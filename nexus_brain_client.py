@@ -44,8 +44,6 @@ class NexusBrainClient:
                 json=payload,
                 timeout=self.request_timeout,
             )
-            response.raise_for_status()
-            return response.json()
         except (requests.Timeout, requests.ConnectionError) as submit_error:
             # The server may have committed the update before the response was lost.
             # Resolve by update ID before the bot decides to use its local fallback.
@@ -55,23 +53,26 @@ class NexusBrainClient:
                     headers=self.headers,
                     timeout=self.request_timeout,
                 )
-                if status_response.status_code == 404:
-                    raise submit_error
+            except requests.RequestException as status_error:
+                raise NexusBrainSubmissionUncertain(
+                    "Inbox submission may have succeeded; status lookup failed"
+                ) from status_error
+
+            if status_response.status_code == 404:
+                raise submit_error
+            try:
                 status_response.raise_for_status()
-                return {"accepted": True, "created": False, **status_response.json()}
             except requests.HTTPError as status_error:
                 status_code = getattr(status_error.response, "status_code", None)
-                if status_code == 404:
-                    raise submit_error
                 if status_code and 400 <= status_code < 500 and status_code != 429:
                     raise status_error
                 raise NexusBrainSubmissionUncertain(
                     "Inbox submission may have succeeded; status lookup failed"
                 ) from submit_error
-            except requests.RequestException as status_error:
-                raise NexusBrainSubmissionUncertain(
-                    "Inbox submission may have succeeded; status lookup failed"
-                ) from status_error
+            return {"accepted": True, "created": False, **status_response.json()}
+
+        response.raise_for_status()
+        return response.json()
 
     async def submit_update(self, *, update_id, user_id, chat_id, message):
         """Persist a normalized Telegram update before returning control to the bot."""
