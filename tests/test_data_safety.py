@@ -439,6 +439,7 @@ class OwnerApprovalConcurrencyTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(bot, "chat_data", return_value=info),
             patch.object(bot, "is_group_owner", new=AsyncMock(return_value=True)),
+            patch.object(bot.time, "time", return_value=now),
             patch.object(bot, "save_data"),
         ):
             handled = await bot.handle_nexus_owner_text_approval(
