@@ -2219,8 +2219,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and (
-        not nexus_is_enabled(message.chat.id)
-        or chat_data(message.chat.id).get("bot_paused", False)
+        chat_data(message.chat.id).get("bot_paused", False)
     ):
         return
 
@@ -2263,10 +2262,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         query.message
         and query.message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP)
-        and (
-            not nexus_is_enabled(query.message.chat.id)
-            or chat_data(query.message.chat.id).get("bot_paused", False)
-        )
+        and chat_data(query.message.chat.id).get("bot_paused", False)
     ):
         await query.answer("البوت متوقف في هذه المجموعة.", show_alert=True)
         return
@@ -4282,7 +4278,7 @@ async def add_song(update, context):
     if not message or not chat or not user:
         return
     if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and (
-        not nexus_is_enabled(chat.id) or chat_data(chat.id).get("bot_paused", False)
+        chat_data(chat.id).get("bot_paused", False)
     ):
         return
     if not await is_group_owner(chat.id, user.id, context):
@@ -4317,7 +4313,7 @@ async def delete_song(update, context):
     if not message or not chat or not user:
         return
     if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and (
-        not nexus_is_enabled(chat.id) or chat_data(chat.id).get("bot_paused", False)
+        chat_data(chat.id).get("bot_paused", False)
     ):
         return
     if not await is_group_owner(chat.id, user.id, context):
@@ -6296,7 +6292,7 @@ async def monitor_group_joins(update, context):
         return
     if chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
         return
-    if not nexus_is_enabled(chat.id) or chat_data(chat.id).get("bot_paused", False):
+    if chat_data(chat.id).get("bot_paused", False):
         return
 
     old_status = member_update.old_chat_member.status
@@ -6468,7 +6464,7 @@ async def welcome_new_members(update, context):
     if not message or not chat or not message.new_chat_members:
         return
     if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and (
-        not nexus_is_enabled(chat.id) or chat_data(chat.id).get("bot_paused", False)
+        chat_data(chat.id).get("bot_paused", False)
     ):
         return
     welcome_enabled = chat_data(chat.id).get("welcome", True)
@@ -9053,7 +9049,7 @@ async def grant_unmute(update, context):
     if not message or not chat or not user:
         return
     if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and (
-        not nexus_is_enabled(chat.id) or chat_data(chat.id).get("bot_paused", False)
+        chat_data(chat.id).get("bot_paused", False)
     ):
         return
     if not await is_group_owner(chat.id, user.id, context):
@@ -9087,7 +9083,7 @@ async def revoke_unmute(update, context):
     if not message or not chat or not user:
         return
     if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and (
-        not nexus_is_enabled(chat.id) or chat_data(chat.id).get("bot_paused", False)
+        chat_data(chat.id).get("bot_paused", False)
     ):
         return
     if not await is_group_owner(chat.id, user.id, context):
