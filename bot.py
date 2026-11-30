@@ -8317,7 +8317,7 @@ async def moderate(update, context):
     if await handle_group_text_commands(update, context):
         return
 
-    if await handle_game_text(message, chat.id, user, text, context):
+    if nexus_enabled and await handle_game_text(message, chat.id, user, text, context):
         return
 
     song_match = SONG_PATTERN.match(text)
