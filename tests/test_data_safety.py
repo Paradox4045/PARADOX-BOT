@@ -985,3 +985,40 @@ class StableGroupBackupCallbackTests(unittest.TestCase):
                 backup.write_text("{}", encoding="utf-8")
                 with self.assertRaises(FileNotFoundError):
                     bot.resolve_group_backup_id(-100123, backup.stem)
+
+
+
+class FullBackupValidationHardeningTests(unittest.TestCase):
+    def test_full_backup_rejects_non_numeric_group_identifiers(self):
+        with self.assertRaises(ValueError):
+            bot.validate_full_backup({
+                "chats": {"not-a-chat": {}},
+                "settings": {},
+            })
+
+    def test_full_backup_rejects_malformed_known_group_sections(self):
+        with self.assertRaises(ValueError):
+            bot.validate_full_backup({
+                "chats": {"-1001": {"roles": []}},
+                "settings": {},
+            })
+        with self.assertRaises(ValueError):
+            bot.validate_full_backup({
+                "chats": {"-1001": {"message_history": {}}},
+                "settings": {},
+            })
+
+    def test_full_backup_rejects_non_numeric_bot_group_identifiers(self):
+        with self.assertRaises(ValueError):
+            bot.validate_full_backup({
+                "chats": {},
+                "bot_groups": {"not-a-chat": {}},
+                "settings": {},
+            })
+
+    def test_full_backup_preserves_valid_legacy_group_data(self):
+        candidate = {
+            "chats": {"-1001": {"roles": {}, "message_history": []}},
+            "settings": {},
+        }
+        self.assertIs(bot.validate_full_backup(candidate), candidate)
