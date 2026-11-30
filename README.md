@@ -76,3 +76,8 @@ GitHub Actions runs the same compile and unit-test checks for pushes to `main` a
 ## Feature status and limitations
 
 See [FEATURES_ROADMAP.md](FEATURES_ROADMAP.md) for the implemented feature groups, command reference, and explicitly listed limitations. Some advanced centers are operational first versions rather than autonomous security or investigation systems; the bot does not claim access to Telegram's complete historical message archive and does not automatically ban accounts based on suspicious-account signals.
+
+
+## Optional NEXUS-BRAIN connection
+
+The bot can connect to the separately hosted NEXUS-BRAIN API when `NEXUS_BRAIN_URL` and `NEXUS_BRAIN_API_TOKEN` are configured. Keep the token in Railway secrets; never commit it. Deploy and verify the brain API, PostgreSQL migrations, and worker before enabling these variables. Without them, the existing local AI path remains active.
