@@ -8449,6 +8449,11 @@ async def handle_nexus_owner_text_approval(message, chat, user, context, text):
             return True
 
     request_key, pending = selected
+    if int(time.time()) - int(pending.get("created", 0)) > NEXUS_OWNER_PENDING_TTL:
+        pending_map.pop(request_key, None)
+        save_data()
+        await message.reply_text("⌛ انتهت صلاحية طلب نيكسوس. أرسل طلباً جديداً إذا ما زلت تريده.")
+        return True
     if pending.get("status") == "executing":
         await message.reply_text("⏳ هذا الطلب قيد المعالجة بالفعل، ما راح أغيّر قراره أثناء التنفيذ.")
         return True
