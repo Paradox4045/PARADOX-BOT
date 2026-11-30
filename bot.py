@@ -6305,7 +6305,13 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
     brain_client = NexusBrainClient.from_env()
     if brain_client is not None:
         await _sync_legacy_group_memories(brain_client, chat_id, context)
-    if not api_key and not groq_api_key and brain_client is None:
+    if (
+        not api_key
+        and not groq_api_key
+        and brain_client is None
+        and normalize_message((text or "").strip())
+        not in ("امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي")
+    ):
         return False
 
     raw_text = (text or "").strip()
