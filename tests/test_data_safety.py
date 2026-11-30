@@ -732,3 +732,39 @@ class BackgroundTaskLifecycleTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ScheduledWorkerFeatureIsolationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_disabling_nexus_does_not_pause_general_group_jobs(self):
+        now = 2_000_000
+        info = {
+            "bot_paused": False,
+            "scheduled_messages": [{"id": 1, "due": now - 1, "text": "scheduled"}],
+            "protection_report_enabled": False,
+            "nexus_daily_report_enabled": False,
+            "auto_backup_enabled": True,
+            "next_auto_backup_at": now - 1,
+        }
+        fake_bot = SimpleNamespace(send_message=AsyncMock())
+        application = SimpleNamespace(bot=fake_bot)
+
+        with (
+            patch.object(bot, "data", {"chats": {"-1001": info}}),
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot.time, "time", return_value=now),
+            patch.object(bot, "cleanup_expired_recap_history"),
+            patch.object(bot, "nexus_is_enabled", return_value=False),
+            patch.object(bot, "expire_temporary_moderation", new=AsyncMock()) as expire,
+            patch.object(bot, "cleanup_expired_game_states") as cleanup_games,
+            patch.object(bot, "create_group_backup") as backup,
+            patch.object(bot, "log_action"),
+            patch.object(bot, "save_data"),
+            patch.object(bot.asyncio, "sleep", side_effect=asyncio.CancelledError),
+        ):
+            with self.assertRaises(asyncio.CancelledError):
+                await bot.scheduled_group_worker(application)
+
+        expire.assert_awaited_once_with(-1001, now, application)
+        cleanup_games.assert_called_once_with(info, now)
+        fake_bot.send_message.assert_awaited_once_with(chat_id=-1001, text="scheduled")
+        backup.assert_called_once_with(-1001, automatic=True)
