@@ -1022,3 +1022,28 @@ class FullBackupValidationHardeningTests(unittest.TestCase):
             "settings": {},
         }
         self.assertIs(bot.validate_full_backup(candidate), candidate)
+
+
+
+class GroupBackupRestoreValidationTests(unittest.TestCase):
+    def test_group_restore_rejects_malformed_sections_without_mutating_live_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            backup = Path(directory) / "backup.json"
+            backup.write_text(json.dumps({
+                "format": "PARADOX_GROUP_BACKUP_V1",
+                "chat_id": "-1001",
+                "group": {"roles": []},
+            }), encoding="utf-8")
+            original = {"chats": {"-1001": {"roles": {"5": "admin"}}}}
+            bot.data = original
+            with self.assertRaises(ValueError):
+                bot.restore_group_backup(-1001, backup)
+            self.assertIs(bot.data, original)
+            self.assertEqual(bot.data["chats"]["-1001"]["roles"], {"5": "admin"})
+
+    def test_group_restore_rejects_oversized_backup_before_reading(self):
+        with tempfile.TemporaryDirectory() as directory:
+            backup = Path(directory) / "backup.json"
+            backup.write_bytes(b" " * (bot.MAX_FULL_BACKUP_BYTES + 1))
+            with self.assertRaises(ValueError):
+                bot.restore_group_backup(-1001, backup)
