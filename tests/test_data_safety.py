@@ -449,6 +449,63 @@ class OwnerApprovalConcurrencyTests(unittest.IsolatedAsyncioTestCase):
         message.reply_text.assert_awaited_once()
 
 
+    async def test_callback_approval_cannot_be_reused_by_another_owner(self):
+        now = 2_000_000
+        pending = {
+            "created": now,
+            "status": "pending",
+            "action": "emergency_on",
+            "chat_id": -1001,
+            "owner_id": 77,
+        }
+        info = {"nexus_owner_pending": {"123": pending}}
+        query = SimpleNamespace(
+            data="nxo:yes:123",
+            from_user=SimpleNamespace(id=88),
+            message=SimpleNamespace(chat=SimpleNamespace(id=-1001)),
+            answer=AsyncMock(),
+            edit_message_text=AsyncMock(),
+        )
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "nexus_is_enabled", return_value=True),
+            patch.object(bot, "is_group_owner", new=AsyncMock(return_value=True)),
+            patch.object(bot.time, "time", return_value=now),
+            patch.object(bot, "execute_nexus_owner_action", new=AsyncMock()) as execute,
+        ):
+            await bot.nexus_owner_command_callback(
+                SimpleNamespace(callback_query=query), SimpleNamespace()
+            )
+        execute.assert_not_awaited()
+        self.assertEqual(pending["status"], "pending")
+        query.answer.assert_awaited_once()
+        self.assertTrue(query.answer.await_args.kwargs.get("show_alert"))
+
+    async def test_execution_helper_rejects_pending_action_from_another_chat(self):
+        pending = {
+            "action": "emergency_on",
+            "chat_id": -2002,
+            "owner_id": 77,
+        }
+        context = SimpleNamespace()
+        with self.assertRaises(bot.TelegramError):
+            await bot.execute_nexus_owner_action(
+                -1001, pending, context, SimpleNamespace(id=77)
+            )
+
+    async def test_execution_helper_rejects_pending_action_from_another_owner(self):
+        pending = {
+            "action": "emergency_on",
+            "chat_id": -1001,
+            "owner_id": 77,
+        }
+        context = SimpleNamespace()
+        with self.assertRaises(bot.TelegramError):
+            await bot.execute_nexus_owner_action(
+                -1001, pending, context, SimpleNamespace(id=88)
+            )
+
+
 class DataSafetyTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
