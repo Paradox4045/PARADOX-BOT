@@ -311,7 +311,10 @@ class OwnerActionExecutionTests(unittest.IsolatedAsyncioTestCase):
 class OwnerApprovalConcurrencyTests(unittest.IsolatedAsyncioTestCase):
     async def test_callback_cannot_reject_request_while_execution_is_running(self):
         now = 2_000_000
-        pending = {"created": now, "status": "executing", "action": "mute"}
+        pending = {
+            "created": now, "status": "executing", "action": "mute",
+            "chat_id": -1001, "owner_id": 77,
+        }
         info = {"nexus_owner_pending": {"123": pending}}
         query = SimpleNamespace(
             data="nxo:no:123",
@@ -339,6 +342,7 @@ class OwnerApprovalConcurrencyTests(unittest.IsolatedAsyncioTestCase):
             "created": now - bot.NEXUS_OWNER_PENDING_TTL - 1,
             "status": "pending", "action": "mute",
             "source_message_id": 100, "proposal_message_id": 200,
+            "chat_id": -1001, "owner_id": 77,
         }
         info = {"nexus_owner_pending": {"100": pending}, "pending_delete_requests": []}
         message = SimpleNamespace(
@@ -378,6 +382,66 @@ class OwnerApprovalConcurrencyTests(unittest.IsolatedAsyncioTestCase):
         ):
             handled = await bot.handle_nexus_owner_text_approval(
                 message, chat, user, SimpleNamespace(), "أرفض"
+            )
+        self.assertTrue(handled)
+        self.assertIn("100", info["nexus_owner_pending"])
+        message.reply_text.assert_awaited_once()
+
+
+    async def test_text_approval_cannot_be_reused_by_a_different_group_owner(self):
+        now = 2_000_000
+        pending = {
+            "created": now,
+            "status": "pending",
+            "action": "mute",
+            "source_message_id": 100,
+            "proposal_message_id": 200,
+            "chat_id": -1001,
+            "owner_id": 77,
+        }
+        info = {"nexus_owner_pending": {"100": pending}, "pending_delete_requests": []}
+        message = SimpleNamespace(
+            text="موافق", reply_to_message=None, reply_text=AsyncMock()
+        )
+        chat = SimpleNamespace(id=-1001)
+        user = SimpleNamespace(id=88)
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "is_group_owner", new=AsyncMock(return_value=True)),
+            patch.object(bot, "save_data"),
+        ):
+            handled = await bot.handle_nexus_owner_text_approval(
+                message, chat, user, SimpleNamespace(), "موافق"
+            )
+        self.assertTrue(handled)
+        self.assertIn("100", info["nexus_owner_pending"])
+        message.reply_text.assert_awaited_once()
+        self.assertIn("المالك", message.reply_text.await_args.args[0])
+
+    async def test_text_approval_rejects_pending_request_from_another_group(self):
+        now = 2_000_000
+        pending = {
+            "created": now,
+            "status": "pending",
+            "action": "mute",
+            "source_message_id": 100,
+            "proposal_message_id": 200,
+            "chat_id": -2002,
+            "owner_id": 77,
+        }
+        info = {"nexus_owner_pending": {"100": pending}, "pending_delete_requests": []}
+        message = SimpleNamespace(
+            text="موافق", reply_to_message=None, reply_text=AsyncMock()
+        )
+        chat = SimpleNamespace(id=-1001)
+        user = SimpleNamespace(id=77)
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "is_group_owner", new=AsyncMock(return_value=True)),
+            patch.object(bot, "save_data"),
+        ):
+            handled = await bot.handle_nexus_owner_text_approval(
+                message, chat, user, SimpleNamespace(), "موافق"
             )
         self.assertTrue(handled)
         self.assertIn("100", info["nexus_owner_pending"])
