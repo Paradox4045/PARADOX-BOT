@@ -8267,8 +8267,11 @@ async def execute_nexus_owner_action(chat_id, pending, context, actor):
     info = chat_data(chat_id)
     if pending.get("chat_id") is not None and str(pending.get("chat_id")) != str(chat_id):
         raise TelegramError("Pending action belongs to a different group")
-    if pending.get("owner_id") is not None and str(pending.get("owner_id")) != str(actor.id):
-        raise TelegramError("Pending action belongs to a different owner")
+    if pending.get("owner_id") is not None:
+        if str(pending.get("owner_id")) != str(actor.id):
+            raise TelegramError("Pending action belongs to a different owner")
+        if not await is_group_owner(chat_id, actor.id, context):
+            raise TelegramError("Approving owner no longer owns this group")
 
     if action in ("mute", "unmute", "ban"):
         bot_member = await context.bot.get_chat_member(chat_id, context.bot.id)
