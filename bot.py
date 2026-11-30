@@ -22,6 +22,7 @@ from nexus_brain import (
     allowed_admin_actions,
     build_admin_intent_prompt, build_cognitive_guidance,
 )
+from nexus_brain_client import NexusBrainClient
 
 from telegram import (
     Update, ChatPermissions, InlineKeyboardButton,
@@ -5451,7 +5452,61 @@ def track_nexus_group_context(chat_id, user, text):
     save_data()
 
 
-async def nexus_ai_reply(message, chat_id, user, text, context):
+async def _deliver_nexus_brain_reply(
+    client, update_id, chat_id, message_id, message_thread_id, context
+):
+    """Poll the durable brain inbox and deliver one result back to Telegram."""
+    delivery_key = str(update_id)
+    try:
+        result = await client.wait_for_result(update_id)
+        if result.get("status") == "failed":
+            logger.warning(
+                "NEXUS-BRAIN marked update %s failed: %s",
+                update_id, result.get("error", "unknown"),
+            )
+            await context.bot.send_message(
+                chat_id=chat_id,
+                text="واجه نيكسوس مشكلة أثناء معالجة الرسالة. جرّب بعد شوية. 🤖",
+                reply_to_message_id=message_id,
+                allow_sending_without_reply=True,
+                message_thread_id=message_thread_id,
+            )
+            return
+
+        info = chat_data(chat_id)
+        delivered = info.setdefault("nexus_brain_delivered_updates", [])
+        if delivery_key in delivered:
+            return
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=result["reply"],
+            reply_to_message_id=message_id,
+            allow_sending_without_reply=True,
+            message_thread_id=message_thread_id,
+        )
+        delivered.append(delivery_key)
+        info["nexus_brain_delivered_updates"] = delivered[-500:]
+        save_data()
+    except TimeoutError:
+        logger.warning("NEXUS-BRAIN polling timed out for update %s", update_id)
+        try:
+            await context.bot.send_message(
+                chat_id=chat_id,
+                text="تأخرت معالجة نيكسوس هالمرة. إذا ما وصلك الرد، أعد مناداته. 🤖",
+                reply_to_message_id=message_id,
+                allow_sending_without_reply=True,
+                message_thread_id=message_thread_id,
+            )
+        except TelegramError:
+            logger.exception("Could not send NEXUS-BRAIN timeout notice")
+    except Exception:
+        logger.exception("NEXUS-BRAIN delivery failed for update %s", update_id)
+    finally:
+        pending = context.application.bot_data.get("nexus_brain_pending_updates", set())
+        pending.discard(f"{chat_id}:{delivery_key}")
+
+
+async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
     """NEXUS: Gemini replies with isolated group context and durable, permission-aware memories."""
     info = chat_data(chat_id)
     if not info.get("nexus_ai_enabled", True):
@@ -5459,7 +5514,8 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_api_key = os.getenv("GROQ_API_KEY", "").strip()
-    if not api_key and not groq_api_key:
+    brain_client = NexusBrainClient.from_env()
+    if not api_key and not groq_api_key and brain_client is None:
         return False
 
     raw_text = (text or "").strip()
@@ -5600,6 +5656,74 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
         else:
             await message.reply_text("هاي المعلومة محفوظة عندي من قبل. 🧠")
         return True
+
+    # إذا تم إعداد NEXUS-BRAIN، تُحفظ الرسالة أولاً في صندوقه الدائم.
+    # تبقى معالجة الأوامر والذاكرة الصريحة أعلاه محلية إلى أن ننقلها بأمان.
+    if brain_client is not None and update_id is not None:
+        info = chat_data(chat_id)
+        delivery_id = str(update_id)
+        delivered = info.setdefault("nexus_brain_delivered_updates", [])
+        if delivery_id in delivered:
+            return True
+
+        pending = context.application.bot_data.setdefault(
+            "nexus_brain_pending_updates", set()
+        )
+        pending_key = f"{chat_id}:{delivery_id}"
+        if pending_key in pending:
+            return True
+
+        # أرفق سياقاً حديثاً من نفس المجموعة فقط؛ لا نرسل سياق مجموعة ثانية.
+        context_lines = []
+        for item in info.get("nexus_group_context", [])[-10:]:
+            if not isinstance(item, dict):
+                continue
+            member_name = str(item.get("name", "عضو"))[:50]
+            member_text = str(item.get("text", ""))[:220]
+            if member_text:
+                context_lines.append(f"{member_name}: {member_text}")
+        brain_message = prompt
+        if context_lines:
+            brain_message = (
+                "سياق حديث من المجموعة الحالية لفهم تسلسل الحديث فقط؛ "
+                "لا تنسب كلام الأعضاء إلى صاحب الرسالة الحالية:
+"
+                + "
+".join(context_lines)
+                + "
+
+رسالة العضو الحالية:
+"
+                + prompt
+            )
+        brain_message = brain_message[:8000]
+
+        # إضافة المفتاح إلى المجموعة المتزامنة قبل أول await تمنع إنشاء مهمتين للتحديث نفسه.
+        pending.add(pending_key)
+        try:
+            await brain_client.submit_update(
+                update_id=delivery_id,
+                user_id=user.id,
+                chat_id=chat_id,
+                message=brain_message,
+            )
+        except Exception:
+            pending.discard(pending_key)
+            logger.exception("Could not submit Telegram update to NEXUS-BRAIN")
+            # عند تعطل العقل المستقل، نرجع للمسار المحلي الموجود بدلاً من إسكات البوت.
+        else:
+            context.application.create_task(
+                _deliver_nexus_brain_reply(
+                    brain_client,
+                    delivery_id,
+                    chat_id,
+                    message.message_id,
+                    getattr(message, "message_thread_id", None),
+                    context,
+                ),
+                update=None,
+            )
+            return True
 
     history = info.setdefault("nexus_memory", [])
     if not isinstance(history, list):
@@ -7603,7 +7727,7 @@ async def moderate(update, context):
     if await is_admin(chat.id, user.id, context):
         if text:
             track_nexus_group_context(chat.id, user, text)
-        await nexus_ai_reply(message, chat.id, user, text, context)
+        await nexus_ai_reply(message, chat.id, user, text, context, update.update_id)
         return
 
     locks = chat_data(chat.id)["locks"]
