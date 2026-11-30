@@ -216,6 +216,58 @@ class NexusMemoryTests(unittest.TestCase):
                 {"scope": "user", "user_id": "222", "text": "other"},
             ])
             self.assertEqual(cleaned["nexus_group_context"], [])
+    def test_forget_command_works_when_nexus_and_ai_are_disabled(self):
+        import asyncio
+        from unittest.mock import AsyncMock
+
+        info = {
+            "nexus_enabled": False,
+            "nexus_ai_enabled": False,
+            "nexus_facts": [
+                {"scope": "user", "user_id": "111", "text": "private"},
+                {"scope": "group", "user_id": "111", "text": "shared group rule"},
+                {"scope": "user", "user_id": "222", "text": "other member"},
+            ],
+        }
+
+        class FakeMessage:
+            text = "امسح ذاكرتي"
+            caption = None
+
+            def __init__(self):
+                self.replies = []
+
+            async def reply_text(self, text):
+                self.replies.append(text)
+
+        message = FakeMessage()
+        chat = SimpleNamespace(
+            id=-1005004, title="Test Group", type=bot.ChatType.SUPERGROUP
+        )
+        member = self.user(111, "Member One")
+        update = SimpleNamespace(
+            effective_message=message, effective_chat=chat, effective_user=member
+        )
+        context = SimpleNamespace()
+
+        with (
+            patch.object(bot, "handle_bot_pause_control", new=AsyncMock(return_value=False)),
+            patch.object(bot, "handle_nexus_control", new=AsyncMock(return_value=False)),
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "_nexus_forget_member_backups", return_value={
+                "group_backups": 0, "pre_import_backups": 0, "unreadable": 0
+            }),
+            patch.object(bot, "save_data"),
+        ):
+            asyncio.run(bot.moderate(update, context))
+
+        self.assertEqual(info["nexus_facts"], [
+            {"scope": "group", "user_id": "111", "text": "shared group rule"},
+            {"scope": "user", "user_id": "222", "text": "other member"},
+        ])
+        self.assertTrue(message.replies)
+        self.assertIn("مسحت بياناتك الشخصية", message.replies[0])
+
     def test_jamendo_skips_tracks_without_download_permission(self):
         class FakeResponse:
             status_code = 200
