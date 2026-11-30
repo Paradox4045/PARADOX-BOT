@@ -192,6 +192,44 @@ class PrivateRecapFallbackTests(unittest.IsolatedAsyncioTestCase):
         message.reply_text.assert_not_awaited()
 
 
+class NexusOwnerDeleteTargetSafetyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_delete_last_requires_reply_or_explicit_member_target(self):
+        chat = SimpleNamespace(id=-1001, type=bot.ChatType.SUPERGROUP)
+        user = SimpleNamespace(id=7, is_bot=False)
+        message = SimpleNamespace(
+            text="يا نيكسوس احذف آخر رسالة",
+            message_id=500,
+            reply_to_message=None,
+            reply_text=AsyncMock(),
+        )
+        update = SimpleNamespace(
+            effective_message=message, effective_chat=chat, effective_user=user
+        )
+        context = SimpleNamespace()
+        history = {
+            chat.id: deque([{
+                "id": 499, "date": 2_000_000, "user_id": 42, "name": "Member"
+            }])
+        }
+
+        with (
+            patch.object(bot, "nexus_is_enabled", return_value=True),
+            patch.object(bot, "is_group_owner", new=AsyncMock(return_value=True)),
+            patch.object(bot, "_nexus_owner_ai_plan", new=AsyncMock(return_value={
+                "action": "delete_last", "target_name": "", "duration": 3600,
+                "clarification": "",
+            })),
+            patch.object(bot, "group_message_history", history),
+            patch.object(bot.time, "time", return_value=2_000_001),
+            patch.object(bot, "save_data"),
+        ):
+            handled = await bot.nexus_owner_command_brain(update, context)
+
+        self.assertTrue(handled)
+        message.reply_text.assert_awaited_once()
+        self.assertIn("ما راح أخمّن صاحب آخر رسالة", message.reply_text.await_args.args[0])
+
+
 class OwnerActionExecutionTests(unittest.IsolatedAsyncioTestCase):
     async def test_ai_timed_mute_updates_tracking_and_undo_log(self):
         now = 2_000_000
