@@ -57,7 +57,7 @@ When a persistent data file is missing and the legacy project-local `paradox_dat
 
 - `إيقاف البوت`: stops all bot functions in that group, including moderation, protection, AI, scheduled messages, and callbacks.
 - `تشغيل البوت`: the only group command accepted while fully paused; only the group owner or an authorized bot-control user can resume it.
-- `تعطيل نيكسوس`: disables NEXUS while leaving the separate full-pause control available.
+- `تعطيل نيكسوس`: disables NEXUS-only features (AI replies, owner AI planning, recaps, NEXUS profiles/features, and NEXUS games) while keeping core group commands, moderation/protection, welcome messages, music-library commands, scheduled group jobs, and backup jobs available. The separate full-pause control remains available.
 - Each group's settings, roles, activity, memories, logs, and scheduled tasks are isolated by Telegram chat ID.
 
 The bot must have the corresponding Telegram administrator permissions for moderation, deleting messages, sending media, and other actions.
