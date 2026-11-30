@@ -6300,6 +6300,13 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
     if not info.get("nexus_ai_enabled", True):
         return False
 
+    raw_text = (text or "").strip()
+    personal_memory_controls = (
+        "شنو تتذكر عني", "ذكرياتي", "ذاكرتي",
+        "امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي",
+    )
+    memory_control_request = normalize_message(raw_text) in personal_memory_controls
+
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_api_key = os.getenv("GROQ_API_KEY", "").strip()
     brain_client = NexusBrainClient.from_env()
@@ -6313,12 +6320,6 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
     ):
         return False
 
-    raw_text = (text or "").strip()
-    personal_memory_controls = (
-        "شنو تتذكر عني", "ذكرياتي", "ذاكرتي",
-        "امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي",
-    )
-    memory_control_request = normalize_message(raw_text) in personal_memory_controls
     replied_to_bot = bool(
         message.reply_to_message
         and message.reply_to_message.from_user
