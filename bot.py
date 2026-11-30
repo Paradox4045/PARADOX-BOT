@@ -71,6 +71,7 @@ DUPLICATE_MATCH_LIMIT = 2
 
 DELETE_MAX_MESSAGES = 1000
 DELETE_TRACK_LIMIT = 3000
+MAX_FULL_BACKUP_BYTES = 20 * 1024 * 1024
 DELETE_MAX_AGE = 48 * 60 * 60
 
 BAD_WORDS = ["كلب", "حمار", "غبي", "حقير", "تافه"]
@@ -3668,10 +3669,37 @@ def validate_full_backup(candidate):
     candidate.setdefault("bot_groups", {})
     if not isinstance(candidate["bot_groups"], dict):
         raise ValueError("Invalid bot_groups section")
-    if any(not isinstance(info, dict) for info in candidate["chats"].values()):
-        raise ValueError("Invalid group data record")
-    if any(not isinstance(info, dict) for info in candidate["bot_groups"].values()):
-        raise ValueError("Invalid bot group record")
+    for raw_chat_id, info in candidate["chats"].items():
+        try:
+            int(raw_chat_id)
+        except (TypeError, ValueError):
+            raise ValueError("Invalid group identifier") from None
+        if not isinstance(info, dict):
+            raise ValueError("Invalid group data record")
+        for section in (
+            "warnings", "muted", "banned", "restricted", "activity", "locks",
+            "admin_permissions", "roles", "role_permissions", "nexus_member_profiles",
+            "songs", "nexus_silenced_users", "game_scores", "game_states",
+            "restriction_restore", "nexus_owner_pending",
+        ):
+            if section in info and not isinstance(info[section], dict):
+                raise ValueError(f"Invalid group section: {section}")
+        for section in (
+            "delegates", "protection_exemptions", "allowed_links", "logs",
+            "nexus_group_context", "nexus_facts", "message_history",
+            "pending_delete_requests", "reports", "scheduled_messages",
+        ):
+            if section in info and not isinstance(info[section], list):
+                raise ValueError(f"Invalid group section: {section}")
+
+    for raw_chat_id, info in candidate["bot_groups"].items():
+        try:
+            int(raw_chat_id)
+        except (TypeError, ValueError):
+            raise ValueError("Invalid bot group identifier") from None
+        if not isinstance(info, dict):
+            raise ValueError("Invalid bot group record")
+
     if not isinstance(candidate["settings"].get("nexus_silenced_users", {}), dict):
         raise ValueError("Invalid private settings section")
 
@@ -3692,8 +3720,14 @@ async def import_data_backup(update, context):
         await message.reply_text("أرسل ملف النسخة الاحتياطية بصيغة JSON.")
         return
     try:
+        if document.file_size is not None and document.file_size > MAX_FULL_BACKUP_BYTES:
+            await message.reply_text("❌ حجم النسخة الاحتياطية أكبر من الحد المسموح (20 ميغابايت).")
+            return
         telegram_file = await context.bot.get_file(document.file_id)
         raw = await telegram_file.download_as_bytearray()
+        if len(raw) > MAX_FULL_BACKUP_BYTES:
+            await message.reply_text("❌ حجم النسخة الاحتياطية أكبر من الحد المسموح (20 ميغابايت).")
+            return
         candidate = validate_full_backup(
             json.loads(bytes(raw).decode("utf-8"))
         )
