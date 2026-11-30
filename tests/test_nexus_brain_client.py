@@ -180,6 +180,24 @@ class TestNexusBrainClient(unittest.IsolatedAsyncioTestCase):
                     update_id=126, user_id=7, chat_id=-7, message="hello"
                 )
 
+    async def test_forget_memory_requests_deletion_for_authenticated_user_only(self):
+        captured = {}
+
+        def fake_post(url, headers, json, timeout):
+            captured.update(url=url, payload=json)
+            return FakeResponse({"memories_deleted": 2, "conversation_turns_deleted": 4})
+
+        with patch("nexus_brain_client.requests.post", fake_post):
+            client = NexusBrainClient("https://brain.example", "token")
+            result = await client.forget_memory(user_id=777)
+
+        self.assertEqual(result["memories_deleted"], 2)
+        self.assertEqual(captured["url"], "https://brain.example/v1/memory/forget")
+        self.assertEqual(
+            captured["payload"],
+            {"user_id": "777", "requester_user_id": "777"},
+        )
+
     def test_client_requires_both_environment_values(self):
         with patch.dict(os.environ, {"NEXUS_BRAIN_URL": "https://brain.example"}, clear=False):
             os.environ.pop("NEXUS_BRAIN_API_TOKEN", None)
