@@ -4467,6 +4467,24 @@ def protection_report_text(chat_id):
     return "\n".join(lines)
 
 
+async def active_internal_report_recipients(chat_id, roles, context):
+    """Return only current group members with an internal report-recipient role."""
+    recipients = set()
+    if not isinstance(roles, dict):
+        return recipients
+    for raw_user_id, record in roles.items():
+        if not isinstance(record, dict) or record.get("role") not in ("owner", "deputy", "admin"):
+            continue
+        try:
+            user_id = int(raw_user_id)
+        except (ValueError, TypeError):
+            continue
+        member = await get_member(chat_id, user_id, context)
+        if is_active_group_member(member):
+            recipients.add(user_id)
+    return recipients
+
+
 async def handle_extra_group_features(message, chat_id, user, key, context):
     info = chat_data(chat_id)
     raw_text = (message.text or "").strip()
@@ -4524,12 +4542,11 @@ async def handle_extra_group_features(message, chat_id, user, key, context):
             recipients.update(item.user.id for item in admins if not item.user.is_bot)
         except TelegramError:
             logger.exception("Could not fetch admins for private report")
-        for uid, record in info.get("roles", {}).items():
-            if isinstance(record, dict) and record.get("role") in ("owner", "deputy", "admin"):
-                try:
-                    recipients.add(int(uid))
-                except (ValueError, TypeError):
-                    pass
+        recipients.update(
+            await active_internal_report_recipients(
+                chat_id, info.get("roles", {}), context
+            )
+        )
         delivered = 0
         for recipient in recipients:
             try:
