@@ -162,6 +162,27 @@ class TestNexusBrainClient(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["status"], "pending")
         self.assertFalse(result["created"])
 
+    async def test_submit_timeout_with_missing_update_is_safe_to_fallback(self):
+        import requests
+
+        class MissingResponse:
+            status_code = 404
+
+        def fake_post(*args, **kwargs):
+            raise requests.Timeout("acknowledgement lost")
+
+        def fake_get(*args, **kwargs):
+            return MissingResponse()
+
+        with patch("nexus_brain_client.requests.post", fake_post), patch(
+            "nexus_brain_client.requests.get", fake_get
+        ):
+            client = NexusBrainClient("https://brain.example", "token")
+            with self.assertRaises(requests.Timeout):
+                await client.submit_update(
+                    update_id=127, user_id=7, chat_id=-7, message="hello"
+                )
+
     async def test_submit_timeout_with_unavailable_status_is_marked_uncertain(self):
         from nexus_brain_client import NexusBrainSubmissionUncertain
 
