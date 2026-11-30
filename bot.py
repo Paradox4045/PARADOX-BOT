@@ -6920,8 +6920,51 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
     if normalized in ("تحليل نشاطي", "تحليل شخصيتي"):
         await message.reply_text(nexus_personality_summary(chat_id, user.id))
         return True
+    if normalized in ("امسح ذاكرة المجموعة", "احذف ذاكرة المجموعة"):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ حذف ذاكرة المجموعة يحتاج صلاحية إدارة.")
+            return True
+        if brain_client is not None:
+            try:
+                result = await brain_client.delete_shared_group_memory(
+                    chat_id=chat_id, requester_user_id=user.id
+                )
+                deleted = int(result.get("deleted", 0))
+            except Exception:
+                logger.exception("NEXUS-BRAIN shared group memory deletion failed")
+                await message.reply_text("ما گدرت أتأكد من حذف ذاكرة المجموعة، لذلك ما راح أعتبرها محذوفة.")
+                return True
+        else:
+            before = len(info.get("nexus_facts", []))
+            info["nexus_facts"] = [
+                fact for fact in info.get("nexus_facts", [])
+                if not (isinstance(fact, dict) and fact.get("scope") == "group")
+            ]
+            deleted = before - len(info["nexus_facts"])
+            save_data()
+        await message.reply_text(f"تم حذف {deleted} معلومة من ذاكرة المجموعة.")
+        return True
+
     if normalized in ("العقل الجماعي", "ذاكره مترابطه"):
-        facts = [f.get("text", "") for f in info.get("nexus_facts", []) if isinstance(f, dict) and f.get("scope") == "group"]
+        facts = []
+        if brain_client is not None:
+            try:
+                shared_items = await brain_client.search_shared_group_memory(
+                    chat_id=chat_id, limit=30
+                )
+                facts = [
+                    str(item.get("content", ""))
+                    for item in shared_items
+                    if isinstance(item, dict) and item.get("content")
+                ]
+            except Exception:
+                logger.exception("NEXUS-BRAIN collective memory view failed")
+        if not facts:
+            facts = [
+                f.get("text", "")
+                for f in info.get("nexus_facts", [])
+                if isinstance(f, dict) and f.get("scope") == "group"
+            ]
         context_items = info.get("nexus_group_context", [])
         await message.reply_text(
             "🧠 العقل الجماعي — ذاكرة هذه المجموعة\n\n"
