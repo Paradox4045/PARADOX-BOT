@@ -8518,15 +8518,15 @@ async def moderate(update, context):
         return
 
     text = message.text or message.caption or ""
-    # الإيقاف الكامل يسبق جميع الوظائف؛ لا يبقى إلا أمر التشغيل المخوّل.
+    # طلب حذف البيانات الشخصية متاح حتى أثناء إيقاف وظائف المجموعة أو نيكسوس.
+    if await handle_nexus_forget_command(message, chat.id, user, text):
+        return
+
+    # الإيقاف الكامل يسبق جميع الوظائف الأخرى؛ لا يبقى إلا أمر التشغيل المخوّل.
     if await handle_bot_pause_control(message, chat, user, context):
         return
     # يمكن تغيير حالة نيكسوس حتى وهو معطّل.
     if await handle_nexus_control(update, context):
-        return
-
-    # حق العضو بمسح بياناته الشخصية لا يعتمد على تشغيل نيكسوس أو مزود الذكاء الاصطناعي.
-    if await handle_nexus_forget_command(message, chat.id, user, text):
         return
 
     nexus_enabled = nexus_is_enabled(chat.id)
