@@ -847,3 +847,25 @@ class NexusDisableIsolationTests(unittest.IsolatedAsyncioTestCase):
             await bot.moderate(update, SimpleNamespace())
         message.delete.assert_awaited_once()
         warning.assert_awaited_once()
+
+
+class GeneralBotFeaturesWhenNexusDisabledTests(unittest.IsolatedAsyncioTestCase):
+    async def test_member_welcome_still_runs_when_nexus_is_disabled(self):
+        member = SimpleNamespace(
+            id=42, is_bot=False, full_name="New Member", username="newmember",
+        )
+        message = SimpleNamespace(
+            new_chat_members=[member], reply_text=AsyncMock(),
+        )
+        chat = SimpleNamespace(id=-1001, type=bot.ChatType.SUPERGROUP)
+        info = {"bot_paused": False, "welcome": True}
+        context = SimpleNamespace(bot=SimpleNamespace(id=999))
+        update = SimpleNamespace(effective_message=message, effective_chat=chat)
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "nexus_is_enabled", return_value=False),
+        ):
+            await bot.welcome_new_members(update, context)
+        message.reply_text.assert_awaited_once()
+        self.assertIn("New Member", message.reply_text.await_args.args[0])
+
