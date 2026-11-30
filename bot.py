@@ -8361,7 +8361,7 @@ async def moderate(update, context):
     elif locks.get("stickers") and message.sticker:
         blocked = "إرسال الملصقات مقفول"
     elif locks.get("voice") and (message.voice or message.audio):
-        blocked = "إرسال الصوتيات مقفولة"
+        blocked = "إرسال الصوتيات مقفول"
     elif locks.get("polls") and message.poll:
         blocked = "الاستطلاعات مقفولة"
     elif (locks.get("forwards") or emergency_mode) and getattr(message, "forward_origin", None):
