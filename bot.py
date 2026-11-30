@@ -1170,7 +1170,13 @@ async def is_group_owner(chat_id, user_id, context):
 
 def nexus_is_enabled(chat_id):
     """حالة تشغيل نيكسوس محفوظة بصورة مستقلة لكل مجموعة، ومفعّلة افتراضياً."""
-    info = data.get("chats", {}).get(str(chat_id), {})
+    chats = data.get("chats", {})
+    if not isinstance(chats, dict):
+        return True
+    info = chats.get(str(chat_id), {})
+    # لا تجعل سجل مجموعة تالفاً يعطّل جميع معالجاتها قبل أن يصلح chat_data بنيته.
+    if not isinstance(info, dict):
+        return True
     return bool(info.get("nexus_enabled", True))
 
 
