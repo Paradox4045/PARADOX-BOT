@@ -60,6 +60,56 @@ class NexusBrainClient:
         response.raise_for_status()
         return response.json()
 
+    def _write_memory_sync(self, *, scope, user_id, chat_id, content):
+        payload = {
+            "scope": scope,
+            "user_id": str(user_id),
+            "category": "general",
+            "content": str(content)[:4000],
+        }
+        if scope == "group":
+            payload["chat_id"] = str(chat_id)
+        response = requests.post(
+            f"{self.base_url}/v1/memory",
+            headers=self.headers,
+            json=payload,
+            timeout=self.request_timeout,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def write_memory(self, *, scope, user_id, chat_id, content):
+        return await asyncio.to_thread(
+            self._write_memory_sync,
+            scope=scope,
+            user_id=user_id,
+            chat_id=chat_id,
+            content=content,
+        )
+
+    def _learn_memory_sync(self, *, user_id, chat_id, message):
+        response = requests.post(
+            f"{self.base_url}/v1/memory/learn",
+            headers=self.headers,
+            json={
+                "user_id": str(user_id),
+                "chat_id": str(chat_id),
+                "message": str(message)[:8000],
+            },
+            timeout=self.request_timeout,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def learn_memory(self, *, user_id, chat_id, message):
+        """Ask the brain's conservative memory gate to consider a durable fact."""
+        return await asyncio.to_thread(
+            self._learn_memory_sync,
+            user_id=user_id,
+            chat_id=chat_id,
+            message=message,
+        )
+
     async def wait_for_result(
         self,
         update_id,
