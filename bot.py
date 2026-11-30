@@ -5798,6 +5798,60 @@ def _nexus_store_fact(info, text, user, scope="user"):
     return True
 
 
+def _nexus_forget_member_data(info, user_id):
+    """Delete only the requesting member's NEXUS memory and personal records."""
+    uid = str(user_id)
+    removed = {
+        "facts": 0, "group_context": 0, "member_profile": 0,
+        "recap_messages": 0, "activity": 0, "conversation_turns": 0,
+    }
+
+    facts = info.get("nexus_facts")
+    if isinstance(facts, list):
+        kept = [fact for fact in facts if not (
+            isinstance(fact, dict) and fact.get("scope") == "user"
+            and str(fact.get("user_id")) == uid
+        )]
+        removed["facts"] = len(facts) - len(kept)
+        info["nexus_facts"] = kept
+
+    group_context = info.get("nexus_group_context")
+    if isinstance(group_context, list):
+        kept = [item for item in group_context if not (
+            isinstance(item, dict) and str(item.get("user_id")) == uid
+        )]
+        removed["group_context"] = len(group_context) - len(kept)
+        info["nexus_group_context"] = kept
+
+    profiles = info.get("nexus_member_profiles")
+    if isinstance(profiles, dict) and uid in profiles:
+        profiles.pop(uid, None)
+        removed["member_profile"] = 1
+
+    recap_history = info.get("recap_history")
+    if isinstance(recap_history, list):
+        kept = [item for item in recap_history if not (
+            isinstance(item, dict) and str(item.get("user_id")) == uid
+        )]
+        removed["recap_messages"] = len(recap_history) - len(kept)
+        info["recap_history"] = kept
+
+    activity = info.get("activity")
+    if isinstance(activity, dict) and uid in activity:
+        activity.pop(uid, None)
+        removed["activity"] = 1
+
+    # Untagged legacy turns cannot be attributed safely by display name.
+    conversation = info.get("nexus_memory")
+    if isinstance(conversation, list):
+        kept = [item for item in conversation if not (
+            isinstance(item, dict) and str(item.get("user_id")) == uid
+        )]
+        removed["conversation_turns"] = len(conversation) - len(kept)
+        info["nexus_memory"] = kept
+
+    return removed
+
 def _nexus_social_candidate(text):
     """يرصد الرسائل التي تستحق مداخلة اجتماعية دون الرد على كل رسالة."""
     raw = re.sub(r"\s+", " ", str(text or "")).strip()
@@ -5941,8 +5995,6 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_api_key = os.getenv("GROQ_API_KEY", "").strip()
-    if not api_key and not groq_api_key:
-        return False
 
     raw_text = (text or "").strip()
     replied_to_bot = bool(
@@ -6021,18 +6073,20 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
         return True
 
     if normalized_prompt in ("امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي"):
-        before = len(info.get("nexus_facts", []))
-        info["nexus_facts"] = [
-            fact for fact in info.get("nexus_facts", [])
-            if not (
-                isinstance(fact, dict)
-                and fact.get("scope") == "user"
-                and str(fact.get("user_id")) == str(user.id)
-            )
-        ]
+        removed = _nexus_forget_member_data(info, user.id)
         save_data()
-        removed = before - len(info["nexus_facts"])
-        await message.reply_text(f"تم حذف {removed} معلومة من ذاكرتك بهالمجموعة.")
+        total = sum(removed.values())
+        await message.reply_text(
+            "🧹 مسحت بياناتك الشخصية من ذاكرة نيكسوس بهالمجموعة.\n"
+            f"• الذكريات: {removed['facts']}\n"
+            f"• مقتطفات سياق المجموعة: {removed['group_context']}\n"
+            f"• ملف أسلوب التواصل: {removed['member_profile']}\n"
+            f"• رسائل سجل الملخصات: {removed['recap_messages']}\n"
+            f"• سجل نشاطك: {removed['activity']}\n"
+            f"• أدوار المحادثة المرتبطة بحسابك: {removed['conversation_turns']}\n"
+            f"المجموع: {total} سجل.\n"
+            "ملاحظة: النسخ الاحتياطية القديمة والرسائل غير المنسوبة لحساب محدد لا تُحذف تلقائياً."
+        )
         return True
 
     if normalized_prompt == "ذاكرة المجموعة":
@@ -6083,11 +6137,18 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
             await message.reply_text("هاي المعلومة محفوظة عندي من قبل. 🧠")
         return True
 
+    if not api_key and not groq_api_key:
+        return False
+
     history = info.setdefault("nexus_memory", [])
     if not isinstance(history, list):
         history = []
         info["nexus_memory"] = history
-    user_history_entry = {"role": "user", "text": f"{user.full_name}: {prompt}"}
+    user_history_entry = {
+        "role": "user",
+        "user_id": str(user.id),
+        "text": f"{user.full_name}: {prompt}",
+    }
     history.append(user_history_entry)
     history[:] = history[-12:]
 
@@ -6349,7 +6410,11 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
         if social_triggered and answer.strip().upper() == "[SILENT]":
             return False
 
-        history.append({"role": "model", "text": answer})
+        history.append({
+            "role": "model",
+            "user_id": str(user.id),
+            "text": answer,
+        })
         history[:] = history[-12:]
         if social_triggered:
             info["nexus_social_last_at"] = int(time.time())
