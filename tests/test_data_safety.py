@@ -1038,3 +1038,40 @@ class GroupBackupRestoreValidationTests(unittest.TestCase):
             backup.write_bytes(b" " * (bot.MAX_FULL_BACKUP_BYTES + 1))
             with self.assertRaises(ValueError):
                 bot.restore_group_backup(-1001, backup)
+
+
+
+class FullBackupImportGuardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_non_owner_cannot_import_a_full_backup(self):
+        message = SimpleNamespace(
+            document=SimpleNamespace(file_name="backup.json", file_size=100),
+            reply_text=AsyncMock(),
+        )
+        update = SimpleNamespace(
+            effective_message=message,
+            effective_user=SimpleNamespace(id=555),
+        )
+        context = SimpleNamespace(bot=SimpleNamespace(get_file=AsyncMock()))
+        with patch.object(bot, "is_bot_owner", return_value=False):
+            await bot.import_data_backup(update, context)
+        context.bot.get_file.assert_not_awaited()
+        message.reply_text.assert_not_awaited()
+
+    async def test_oversized_full_backup_is_rejected_before_download(self):
+        message = SimpleNamespace(
+            document=SimpleNamespace(
+                file_name="backup.json",
+                file_size=bot.MAX_FULL_BACKUP_BYTES + 1,
+                file_id="file-id",
+            ),
+            reply_text=AsyncMock(),
+        )
+        update = SimpleNamespace(
+            effective_message=message,
+            effective_user=SimpleNamespace(id=123456789),
+        )
+        context = SimpleNamespace(bot=SimpleNamespace(get_file=AsyncMock()))
+        with patch.object(bot, "is_bot_owner", return_value=True):
+            await bot.import_data_backup(update, context)
+        context.bot.get_file.assert_not_awaited()
+        message.reply_text.assert_awaited_once()
