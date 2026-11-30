@@ -5452,6 +5452,57 @@ def track_nexus_group_context(chat_id, user, text):
     save_data()
 
 
+async def _sync_legacy_group_memories(client, chat_id, context):
+    """Move legacy shared group facts into NEXUS-BRAIN only if their author is still an admin."""
+    info = chat_data(chat_id)
+    facts = info.get("nexus_facts", [])
+    if not isinstance(facts, list):
+        return
+    synced = info.setdefault("nexus_brain_synced_group_facts", [])
+    if not isinstance(synced, list):
+        synced = []
+    known = set(str(item) for item in synced)
+    changed = False
+
+    for fact in facts:
+        if not isinstance(fact, dict) or fact.get("scope") != "group":
+            continue
+        user_id = str(fact.get("user_id", "")).strip()
+        fact_text = str(fact.get("text", "")).strip()
+        if not user_id.isdigit() or not fact_text:
+            continue
+        marker = json.dumps(
+            [user_id, normalize_message(fact_text)],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        if marker in known:
+            continue
+        try:
+            authorized = await is_admin(chat_id, int(user_id), context)
+        except Exception:
+            logger.exception("Could not verify legacy group-memory author %s", user_id)
+            continue
+        if not authorized:
+            continue
+        try:
+            await client.write_shared_group_memory(
+                chat_id=chat_id,
+                requester_user_id=user_id,
+                category="legacy_import",
+                content=fact_text,
+            )
+        except Exception:
+            logger.exception("Could not migrate a legacy group memory for chat %s", chat_id)
+            continue
+        known.add(marker)
+        changed = True
+
+    if changed:
+        info["nexus_brain_synced_group_facts"] = list(known)[-200:]
+        save_data()
+
+
 async def _learn_nexus_brain_memory(client, user_id, chat_id, message):
     """Run the brain's conservative memory gate without delaying the Telegram reply."""
     try:
@@ -5551,6 +5602,8 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_api_key = os.getenv("GROQ_API_KEY", "").strip()
     brain_client = NexusBrainClient.from_env()
+    if brain_client is not None:
+        await _sync_legacy_group_memories(brain_client, chat_id, context)
     if not api_key and not groq_api_key and brain_client is None:
         return False
 
@@ -6942,6 +6995,15 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
             ]
             deleted = before - len(info["nexus_facts"])
             save_data()
+        # احذف أيضاً حقائق المجموعة القديمة المخزونة محلياً حتى لا تظهر مجدداً كنسخة احتياطية.
+        local_before = len(info.get("nexus_facts", []))
+        info["nexus_facts"] = [
+            fact for fact in info.get("nexus_facts", [])
+            if not (isinstance(fact, dict) and fact.get("scope") == "group")
+        ]
+        local_deleted = local_before - len(info["nexus_facts"])
+        deleted += local_deleted
+        save_data()
         await message.reply_text(f"تم حذف {deleted} معلومة من ذاكرة المجموعة.")
         return True
 
