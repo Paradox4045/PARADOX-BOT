@@ -506,6 +506,26 @@ class OwnerApprovalConcurrencyTests(unittest.IsolatedAsyncioTestCase):
                 -1001, pending, context, SimpleNamespace(id=88)
             )
 
+    async def test_execution_rechecks_requesting_owner_is_still_group_owner(self):
+        pending = {
+            "action": "emergency_on",
+            "chat_id": -1001,
+            "owner_id": 77,
+        }
+        info = {"nexus_emergency_mode": False}
+        context = SimpleNamespace()
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "is_group_owner", new=AsyncMock(return_value=False)),
+            patch.object(bot, "save_data") as save,
+        ):
+            with self.assertRaises(bot.TelegramError):
+                await bot.execute_nexus_owner_action(
+                    -1001, pending, context, SimpleNamespace(id=77)
+                )
+        self.assertFalse(info["nexus_emergency_mode"])
+        save.assert_not_called()
+
 
 class NexusUndoSafetyTests(unittest.IsolatedAsyncioTestCase):
     async def test_undo_uses_latest_unreversed_sanction_once(self):
