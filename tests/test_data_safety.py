@@ -196,7 +196,7 @@ class OwnerActionExecutionTests(unittest.IsolatedAsyncioTestCase):
     async def test_ai_timed_mute_updates_tracking_and_undo_log(self):
         now = 2_000_000
         target_user = SimpleNamespace(id=42, full_name="Member")
-        info = {"muted": {}, "banned": {}, "warnings": {}}
+        info = {"muted": {}, "banned": {}, "warnings": {}, "roles": {}}
         fake_bot = SimpleNamespace(
             id=999,
             get_chat_member=AsyncMock(side_effect=[
