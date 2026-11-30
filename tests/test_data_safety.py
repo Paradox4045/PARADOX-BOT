@@ -192,6 +192,26 @@ class PrivateRecapFallbackTests(unittest.IsolatedAsyncioTestCase):
         message.reply_text.assert_not_awaited()
 
 
+class NexusOwnerNegationSafetyTests(unittest.TestCase):
+    def test_common_iraqi_negative_requests_are_not_actions(self):
+        for request in (
+            "نيكسوس لا أريدك تحظر فلان",
+            "نيكسوس لا أريد منك تحذف الرسالة",
+            "نيكسوس لا أريد تكتم العضو",
+        ):
+            with self.subTest(request=request):
+                self.assertTrue(bot._nexus_owner_request_is_negated(request))
+
+    def test_direct_owner_commands_are_not_misclassified_as_negated(self):
+        for request in (
+            "نيكسوس احظر فلان",
+            "نيكسوس احذف الرسالة اللي رديت عليها",
+            "نيكسوس كتمه عشر دقايق",
+        ):
+            with self.subTest(request=request):
+                self.assertFalse(bot._nexus_owner_request_is_negated(request))
+
+
 class NexusOwnerDeleteTargetSafetyTests(unittest.IsolatedAsyncioTestCase):
     async def test_delete_last_requires_reply_or_explicit_member_target(self):
         chat = SimpleNamespace(id=-1001, type=bot.ChatType.SUPERGROUP)
