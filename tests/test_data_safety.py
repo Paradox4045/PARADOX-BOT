@@ -202,6 +202,7 @@ class OwnerActionExecutionTests(unittest.IsolatedAsyncioTestCase):
             get_chat_member=AsyncMock(side_effect=[
                 SimpleNamespace(status="administrator", can_restrict_members=True),
                 SimpleNamespace(status="member", user=target_user),
+                SimpleNamespace(status="member", user=target_user),
             ])
         )
         context = SimpleNamespace(bot=fake_bot)
