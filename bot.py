@@ -5458,7 +5458,7 @@ async def _sync_legacy_group_memories(client, chat_id, context):
     facts = info.get("nexus_facts", [])
     if not isinstance(facts, list):
         return
-    synced = info.setdefault("nexus_brain_synced_group_facts", [])
+    synced = info.get("nexus_brain_synced_group_facts", [])
     if not isinstance(synced, list):
         synced = []
     known = set(str(item) for item in synced)
