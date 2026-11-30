@@ -41,6 +41,26 @@ class TemporaryModerationTests(unittest.IsolatedAsyncioTestCase):
         save.assert_called_once()
 
 
+class RoleAssignmentSafetyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_role_assignment_rejects_users_who_are_not_active_members(self):
+        message = SimpleNamespace(reply_text=AsyncMock())
+        actor = SimpleNamespace(id=10)
+        target = SimpleNamespace(id=42, is_bot=False, full_name="Former member")
+        context = SimpleNamespace()
+        with (
+            patch.object(bot, "reply_target", new=AsyncMock(return_value=target)),
+            patch.object(bot, "get_member", new=AsyncMock(return_value=None)),
+            patch.object(bot, "is_group_owner", new=AsyncMock(return_value=True)),
+            patch.object(bot, "chat_data") as group_data,
+        ):
+            await bot.show_role_assignment(
+                message, -1001, actor, target, "supervisor", context
+            )
+        message.reply_text.assert_awaited_once()
+        self.assertIn("موجوداً حالياً", message.reply_text.await_args.args[0])
+        group_data.assert_not_called()
+
+
 class NexusProviderFallbackTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_gemini_owner_plan_falls_back_to_groq(self):
         invalid_gemini = SimpleNamespace(
