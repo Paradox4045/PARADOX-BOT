@@ -5645,6 +5645,15 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
         return True
 
     if normalized_prompt in ("امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي"):
+        if brain_client is not None:
+            try:
+                await brain_client.forget_memory(user_id=user.id)
+            except Exception:
+                logger.exception("NEXUS-BRAIN memory deletion failed")
+                await message.reply_text(
+                    "ما گدرت أتأكد من حذف ذاكرتك من الذاكرة المستقلة. ما راح أگولك تم قبل ما أتأكد."
+                )
+                return True
         before = len(info.get("nexus_facts", []))
         info["nexus_facts"] = [
             fact for fact in info.get("nexus_facts", [])
@@ -5656,7 +5665,7 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
         ]
         save_data()
         removed = before - len(info["nexus_facts"])
-        await message.reply_text(f"تم حذف {removed} معلومة من ذاكرتك بهالمجموعة.")
+        await message.reply_text("حذفت ذكرياتك وسياق محادثاتك المحفوظ من ذاكرة نيكسوس المستقلة." if brain_client is not None else f"تم حذف {removed} معلومة من ذاكرتك بهالمجموعة.")
         return True
 
     if normalized_prompt == "ذاكرة المجموعة":
