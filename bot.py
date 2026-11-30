@@ -15,6 +15,7 @@ from pathlib import Path
 from collections import defaultdict, deque
 
 import requests
+from nexus_brain_client import NexusBrainClient, NexusBrainSubmissionUncertain
 
 from nexus_ai_failover import first_valid_response
 from nexus_owner_approval import decision_for_text, select_pending
@@ -6115,7 +6116,185 @@ def track_nexus_group_context(chat_id, user, text):
     save_data()
 
 
-async def nexus_ai_reply(message, chat_id, user, text, context):
+async def _sync_legacy_group_memories(client, chat_id, context):
+    """Migrate a small batch of legacy group facts only when their author is still an admin."""
+    info = chat_data(chat_id)
+    facts = info.get("nexus_facts", [])
+    if not isinstance(facts, list):
+        return
+    synced = info.get("nexus_brain_synced_group_facts", [])
+    if not isinstance(synced, list):
+        synced = []
+    known = set(str(item) for item in synced)
+
+    candidates = []
+    author_ids = set()
+    for fact in facts:
+        if not isinstance(fact, dict) or fact.get("scope") != "group":
+            continue
+        user_id = str(fact.get("user_id", "")).strip()
+        fact_text = str(fact.get("text", "")).strip()
+        if not user_id.isdigit() or not fact_text:
+            continue
+        marker = json.dumps(
+            [user_id, normalize_message(fact_text)],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        if marker in known:
+            continue
+        candidates.append((marker, user_id, fact_text))
+        author_ids.add(user_id)
+
+    if not candidates:
+        return
+
+    try:
+        administrators = await context.bot.get_chat_administrators(chat_id)
+    except Exception:
+        logger.exception("Could not verify group administrators for legacy memory migration")
+        return
+
+    authorized_ids = {
+        str(item.user.id)
+        for item in administrators
+        if getattr(item, "user", None) is not None
+        and not getattr(item.user, "is_bot", False)
+    }
+    for user_id in author_ids - authorized_ids:
+        role = assigned_role(chat_id, int(user_id))
+        if role not in ("owner", "deputy", "admin"):
+            continue
+        try:
+            member = await get_member(chat_id, int(user_id), context)
+        except Exception:
+            logger.exception("Could not verify legacy group-memory author %s", user_id)
+            continue
+        if is_active_group_member(member):
+            authorized_ids.add(user_id)
+
+    # Bound migration work per incoming request; remaining facts are handled later.
+    batch = [item for item in candidates if item[1] in authorized_ids][:10]
+    if not batch:
+        return
+
+    results = await asyncio.gather(
+        *(
+            client.write_shared_group_memory(
+                chat_id=chat_id,
+                requester_user_id=user_id,
+                category="legacy_import",
+                content=fact_text,
+            )
+            for _, user_id, fact_text in batch
+        ),
+        return_exceptions=True,
+    )
+    for (marker, user_id, _), result in zip(batch, results):
+        if isinstance(result, Exception):
+            logger.error(
+                "Could not migrate legacy group memory for chat %s (author %s): %s",
+                chat_id, user_id, type(result).__name__,
+            )
+            continue
+        known.add(marker)
+
+    if len(known) > len(synced):
+        info["nexus_brain_synced_group_facts"] = sorted(known)[-200:]
+        save_data()
+
+
+async def _learn_nexus_brain_memory(client, user_id, chat_id, message):
+    """Run the brain's conservative memory gate without delaying the Telegram reply."""
+    try:
+        result = await client.learn_memory(
+            user_id=user_id,
+            chat_id=chat_id,
+            message=message,
+        )
+        if result.get("saved"):
+            logger.info("NEXUS-BRAIN saved a selective memory for user %s", user_id)
+    except Exception:
+        logger.exception("NEXUS-BRAIN selective memory learning failed")
+
+
+async def _deliver_nexus_brain_reply(
+    client, update_id, chat_id, message_id, message_thread_id, context
+):
+    """Poll the durable brain inbox and deliver one result back to Telegram."""
+    delivery_key = str(update_id)
+    try:
+        result = await client.wait_for_result(update_id)
+        if result.get("status") == "failed":
+            logger.warning(
+                "NEXUS-BRAIN marked update %s failed: %s",
+                update_id, result.get("error", "unknown"),
+            )
+            await context.bot.send_message(
+                chat_id=chat_id,
+                text="واجه نيكسوس مشكلة أثناء معالجة الرسالة. جرّب بعد شوية. 🤖",
+                reply_to_message_id=message_id,
+                allow_sending_without_reply=True,
+                message_thread_id=message_thread_id,
+            )
+            return
+
+        info = chat_data(chat_id)
+        if not info.get("nexus_ai_enabled", True):
+            return
+        delivered = info.setdefault("nexus_brain_delivered_updates", [])
+        if delivery_key in delivered:
+            return
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=result["reply"],
+            reply_to_message_id=message_id,
+            allow_sending_without_reply=True,
+            message_thread_id=message_thread_id,
+        )
+        delivered.append(delivery_key)
+        info["nexus_brain_delivered_updates"] = delivered[-500:]
+        save_data()
+    except TimeoutError:
+        logger.warning("NEXUS-BRAIN polling timed out for update %s", update_id)
+        try:
+            await context.bot.send_message(
+                chat_id=chat_id,
+                text="تأخرت معالجة نيكسوس هالمرة. إذا ما وصلك الرد، أعد مناداته. 🤖",
+                reply_to_message_id=message_id,
+                allow_sending_without_reply=True,
+                message_thread_id=message_thread_id,
+            )
+        except TelegramError:
+            logger.exception("Could not send NEXUS-BRAIN timeout notice")
+    except Exception:
+        logger.exception("NEXUS-BRAIN delivery failed for update %s", update_id)
+    finally:
+        pending = context.application.bot_data.get("nexus_brain_pending_updates", set())
+        pending.discard(f"{chat_id}:{delivery_key}")
+
+
+def _schedule_nexus_brain_tasks(
+    client, update_id, user_id, chat_id, prompt, message, context
+):
+    context.application.create_task(
+        _deliver_nexus_brain_reply(
+            client,
+            str(update_id),
+            chat_id,
+            message.message_id,
+            getattr(message, "message_thread_id", None),
+            context,
+        ),
+        update=None,
+    )
+    context.application.create_task(
+        _learn_nexus_brain_memory(client, user_id, chat_id, prompt),
+        update=None,
+    )
+
+
+async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
     """NEXUS: Gemini replies with isolated group context and durable, permission-aware memories."""
     info = chat_data(chat_id)
     if not info.get("nexus_ai_enabled", True):
@@ -6123,6 +6302,11 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_api_key = os.getenv("GROQ_API_KEY", "").strip()
+    brain_client = NexusBrainClient.from_env()
+    if brain_client is not None:
+        await _sync_legacy_group_memories(brain_client, chat_id, context)
+    if not api_key and not groq_api_key and brain_client is None:
+        return False
 
     raw_text = (text or "").strip()
     replied_to_bot = bool(
@@ -6152,12 +6336,7 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
         await message.reply_text("🛑 أوقفت المبادرة الاجتماعية، وأبقى أرد إذا تنادوني أو تردون على رسالتي.")
         return True
 
-    raw_memory_command = normalize_message(raw_text) in (
-        "شنو تتذكر عني", "ذكرياتي", "ذاكرتي",
-        "امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي",
-        "ذاكرة المجموعة",
-    )
-    if not addressed and not replied_to_bot and not raw_memory_command:
+    if not addressed and not replied_to_bot:
         if (
             not info.get("nexus_social_enabled", False)
             or not _nexus_social_candidate(raw_text)
@@ -6182,15 +6361,29 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
     )
 
     if normalized_prompt in ("شنو تتذكر عني", "ذكرياتي", "ذاكرتي"):
-        own_facts = [
-            fact.get("text", "")
-            for fact in info.get("nexus_facts", [])
-            if isinstance(fact, dict)
-            and fact.get("scope") == "user"
-            and str(fact.get("user_id")) == str(user.id)
-        ]
+        own_facts = []
+        if brain_client is not None:
+            try:
+                memories = await brain_client.search_memory(
+                    user_id=user.id, chat_id=chat_id, limit=12
+                )
+                own_facts = [
+                    str(item.get("content", ""))
+                    for item in memories
+                    if isinstance(item, dict) and item.get("content")
+                ]
+            except Exception:
+                logger.exception("NEXUS-BRAIN memory retrieval failed; using local fallback")
         if not own_facts:
-            await message.reply_text("لحد هسه ما عندي ذكريات محفوظة إلك بهالمجموعة.")
+            own_facts = [
+                fact.get("text", "")
+                for fact in info.get("nexus_facts", [])
+                if isinstance(fact, dict)
+                and fact.get("scope") == "user"
+                and str(fact.get("user_id")) == str(user.id)
+            ]
+        if not own_facts:
+            await message.reply_text("لحد هسه ما عندي ذكريات محفوظة إلك.")
             return True
         try:
             await context.bot.send_message(
@@ -6205,18 +6398,53 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
             await message.reply_text("افتح محادثتي الخاصة واضغط Start، وبعدها أگدر أرسللك ذكرياتك بأمان.")
         return True
 
-    if await handle_nexus_forget_command(message, chat_id, user, raw_text):
+    if normalized_prompt in ("امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي"):
+        if brain_client is not None:
+            try:
+                await brain_client.forget_memory(user_id=user.id)
+            except Exception:
+                logger.exception("NEXUS-BRAIN memory deletion failed")
+                await message.reply_text(
+                    "ما گدرت أتأكد من حذف ذاكرتك من الذاكرة المستقلة. ما راح أگولك تم قبل ما أتأكد."
+                )
+                return True
+        before = len(info.get("nexus_facts", []))
+        info["nexus_facts"] = [
+            fact for fact in info.get("nexus_facts", [])
+            if not (
+                isinstance(fact, dict)
+                and fact.get("scope") == "user"
+                and str(fact.get("user_id")) == str(user.id)
+            )
+        ]
+        save_data()
+        removed = before - len(info["nexus_facts"])
+        await message.reply_text("حذفت ذكرياتك وسياق محادثاتك المحفوظ من ذاكرة نيكسوس المستقلة." if brain_client is not None else f"تم حذف {removed} معلومة من ذاكرتك بهالمجموعة.")
         return True
 
     if normalized_prompt == "ذاكرة المجموعة":
         if not await is_admin(chat_id, user.id, context):
             await message.reply_text("⛔ عرض ذاكرة المجموعة يحتاج صلاحية إدارة.")
             return True
-        group_facts = [
-            fact.get("text", "")
-            for fact in info.get("nexus_facts", [])
-            if isinstance(fact, dict) and fact.get("scope") == "group"
-        ]
+        group_facts = []
+        if brain_client is not None:
+            try:
+                shared_items = await brain_client.search_shared_group_memory(
+                    chat_id=chat_id, limit=30
+                )
+                group_facts = [
+                    str(item.get("content", ""))
+                    for item in shared_items
+                    if isinstance(item, dict) and item.get("content")
+                ]
+            except Exception:
+                logger.exception("NEXUS-BRAIN shared group memory retrieval failed")
+        if not group_facts:
+            group_facts = [
+                fact.get("text", "")
+                for fact in info.get("nexus_facts", [])
+                if isinstance(fact, dict) and fact.get("scope") == "group"
+            ]
         rendered = "\n".join(f"• {item}" for item in group_facts[-20:])
         await message.reply_text(
             "ذاكرة المجموعة:\n" + (rendered if rendered else "ماكو معلومات محفوظة للمجموعة حالياً.")
@@ -6250,32 +6478,107 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
 
         scope = "group" if group_fact else "user"
         fact_text = re.sub(r"^(?:للمجموعة)\s*", "", fact_text, flags=re.I).strip()
+        if brain_client is not None:
+            try:
+                if group_fact:
+                    await brain_client.write_shared_group_memory(
+                        chat_id=chat_id,
+                        requester_user_id=user.id,
+                        category="group_rule",
+                        content=fact_text,
+                    )
+                else:
+                    await brain_client.write_memory(
+                        scope="global",
+                        user_id=user.id,
+                        chat_id=chat_id,
+                        content=fact_text,
+                    )
+                await message.reply_text("حفظتها بذاكرة نيكسوس المستقلة. 🧠")
+                return True
+            except Exception:
+                logger.exception("NEXUS-BRAIN explicit memory write failed; using local fallback")
+
         if _nexus_store_fact(info, fact_text, user, scope):
             await message.reply_text("حفظتها بالذاكرة، وأرجعلها من نحتاجها. 🧠")
         else:
             await message.reply_text("هاي المعلومة محفوظة عندي من قبل. 🧠")
         return True
 
-    if not api_key and not groq_api_key:
-        return False
+    # إذا تم إعداد NEXUS-BRAIN، تُحفظ الرسالة أولاً في صندوقه الدائم.
+    # تبقى معالجة الأوامر والذاكرة الصريحة أعلاه محلية إلى أن ننقلها بأمان.
+    if brain_client is not None and update_id is not None:
+        info = chat_data(chat_id)
+        delivery_id = str(update_id)
+        delivered = info.setdefault("nexus_brain_delivered_updates", [])
+        if delivery_id in delivered:
+            return True
+
+        pending = context.application.bot_data.setdefault(
+            "nexus_brain_pending_updates", set()
+        )
+        pending_key = f"{chat_id}:{delivery_id}"
+        if pending_key in pending:
+            return True
+
+        # أرفق سياقاً حديثاً من نفس المجموعة فقط؛ لا نرسل سياق مجموعة ثانية.
+        context_lines = []
+        for item in info.get("nexus_group_context", [])[-10:]:
+            if not isinstance(item, dict):
+                continue
+            member_name = str(item.get("name", "عضو"))[:50]
+            member_text = str(item.get("text", ""))[:220]
+            if member_text:
+                context_lines.append(f"{member_name}: {member_text}")
+        brain_message = prompt
+        if context_lines:
+            brain_message = (
+                "سياق حديث من المجموعة الحالية لفهم تسلسل الحديث فقط؛ "
+                "لا تنسب كلام الأعضاء إلى صاحب الرسالة الحالية:\n"
+                + "\n".join(context_lines)
+                + "\n\nرسالة العضو الحالية:\n"
+                + prompt
+            )
+        brain_message = brain_message[:8000]
+
+        # إضافة المفتاح إلى المجموعة المتزامنة قبل أول await تمنع إنشاء مهمتين للتحديث نفسه.
+        pending.add(pending_key)
+        try:
+            await brain_client.submit_update(
+                update_id=delivery_id,
+                user_id=user.id,
+                chat_id=chat_id,
+                message=brain_message,
+            )
+        except NexusBrainSubmissionUncertain:
+            # لا نستخدم المسار المحلي لأن الطلب ربما وصل وتم حفظه بالفعل.
+            logger.exception("NEXUS-BRAIN submission acknowledgement was ambiguous")
+            _schedule_nexus_brain_tasks(
+                brain_client, delivery_id, user.id, chat_id, prompt, message, context
+            )
+            return True
+        except Exception:
+            pending.discard(pending_key)
+            logger.exception("Could not submit Telegram update to NEXUS-BRAIN")
+            # عند فشل مؤكد قبل الحفظ، نرجع للمسار المحلي الموجود.
+        else:
+            _schedule_nexus_brain_tasks(
+                brain_client, delivery_id, user.id, chat_id, prompt, message, context
+            )
+            return True
 
     history = info.setdefault("nexus_memory", [])
     if not isinstance(history, list):
         history = []
         info["nexus_memory"] = history
-    user_history_entry = {
-        "role": "user",
-        "user_id": str(user.id),
-        "text": f"{user.full_name}: {prompt}",
-    }
+    user_history_entry = {"role": "user", "text": f"{user.full_name}: {prompt}"}
     history.append(user_history_entry)
     history[:] = history[-12:]
 
-    # The persisted list is group-local for backward compatibility, but prompt
-    # history must be member-local. Untagged legacy turns are excluded safely.
-    personal_history = _nexus_conversation_for_user(history, user.id)
     contents = []
-    for item in personal_history:
+    for item in history:
+        if not isinstance(item, dict):
+            continue
         role = "model" if item.get("role") == "model" else "user"
         contents.append({
             "role": role,
@@ -6530,11 +6833,7 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
         if social_triggered and answer.strip().upper() == "[SILENT]":
             return False
 
-        history.append({
-            "role": "model",
-            "user_id": str(user.id),
-            "text": answer,
-        })
+        history.append({"role": "model", "text": answer})
         history[:] = history[-12:]
         if social_triggered:
             info["nexus_social_last_at"] = int(time.time())
@@ -7475,8 +7774,63 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
     if normalized in ("تحليل نشاطي", "تحليل شخصيتي"):
         await message.reply_text(nexus_personality_summary(chat_id, user.id))
         return True
+    if normalized in ("امسح ذاكرة المجموعة", "احذف ذاكرة المجموعة"):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ حذف ذاكرة المجموعة يحتاج صلاحية إدارة.")
+            return True
+        if brain_client is not None:
+            try:
+                result = await brain_client.delete_shared_group_memory(
+                    chat_id=chat_id, requester_user_id=user.id
+                )
+                deleted = int(result.get("deleted", 0))
+            except Exception:
+                logger.exception("NEXUS-BRAIN shared group memory deletion failed")
+                await message.reply_text("ما گدرت أتأكد من حذف ذاكرة المجموعة، لذلك ما راح أعتبرها محذوفة.")
+                return True
+        else:
+            before = len(info.get("nexus_facts", []))
+            info["nexus_facts"] = [
+                fact for fact in info.get("nexus_facts", [])
+                if not (isinstance(fact, dict) and fact.get("scope") == "group")
+            ]
+            deleted = before - len(info["nexus_facts"])
+            save_data()
+        # احذف أيضاً حقائق المجموعة القديمة المخزونة محلياً حتى لا تظهر مجدداً كنسخة احتياطية.
+        local_facts = info.get("nexus_facts", [])
+        if not isinstance(local_facts, list):
+            local_facts = []
+        local_before = len(local_facts)
+        info["nexus_facts"] = [
+            fact for fact in local_facts
+            if not (isinstance(fact, dict) and fact.get("scope") == "group")
+        ]
+        local_deleted = local_before - len(info["nexus_facts"])
+        deleted += local_deleted
+        save_data()
+        await message.reply_text(f"تم حذف {deleted} معلومة من ذاكرة المجموعة.")
+        return True
+
     if normalized in ("العقل الجماعي", "ذاكره مترابطه"):
-        facts = [f.get("text", "") for f in info.get("nexus_facts", []) if isinstance(f, dict) and f.get("scope") == "group"]
+        facts = []
+        if brain_client is not None:
+            try:
+                shared_items = await brain_client.search_shared_group_memory(
+                    chat_id=chat_id, limit=30
+                )
+                facts = [
+                    str(item.get("content", ""))
+                    for item in shared_items
+                    if isinstance(item, dict) and item.get("content")
+                ]
+            except Exception:
+                logger.exception("NEXUS-BRAIN collective memory view failed")
+        if not facts:
+            facts = [
+                f.get("text", "")
+                for f in info.get("nexus_facts", [])
+                if isinstance(f, dict) and f.get("scope") == "group"
+            ]
         context_items = info.get("nexus_group_context", [])
         await message.reply_text(
             "🧠 العقل الجماعي — ذاكرة هذه المجموعة\n\n"
@@ -8638,7 +8992,7 @@ async def moderate(update, context):
         if nexus_enabled:
             if text:
                 track_nexus_group_context(chat.id, user, text)
-            await nexus_ai_reply(message, chat.id, user, text, context)
+            await nexus_ai_reply(message, chat.id, user, text, context, update.update_id)
         return
 
     locks = chat_data(chat.id)["locks"]
@@ -8646,14 +9000,14 @@ async def moderate(update, context):
         if nexus_enabled:
             if text:
                 track_nexus_group_context(chat.id, user, text)
-            await nexus_ai_reply(message, chat.id, user, text, context)
+            await nexus_ai_reply(message, chat.id, user, text, context, update.update_id)
         return
     emergency_mode = bool(chat_data(chat.id).get("nexus_emergency_mode", False))
     if not chat_data(chat.id).get("protection_enabled", True) and not emergency_mode:
         if nexus_enabled:
             if text:
                 track_nexus_group_context(chat.id, user, text)
-            await nexus_ai_reply(message, chat.id, user, text, context)
+            await nexus_ai_reply(message, chat.id, user, text, context, update.update_id)
         return
     blocked = None
 
@@ -8761,7 +9115,7 @@ async def moderate(update, context):
     if nexus_enabled:
         if text:
             track_nexus_group_context(chat.id, user, text)
-        await nexus_ai_reply(message, chat.id, user, text, context)
+        await nexus_ai_reply(message, chat.id, user, text, context, update.update_id)
 
 
 # =========================================================
