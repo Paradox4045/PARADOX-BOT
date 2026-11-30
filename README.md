@@ -21,9 +21,15 @@ When both values are present:
 - Explicit “remember” requests use the brain memory API. Other eligible messages
   are sent to the brain's conservative selective-memory gate in the background.
 - “شنو تتذكر عني” reads the authenticated member's global and current-group
-  memories. “امسح ذاكرتي” requests deletion of that member's saved memories and
-  conversation turns across groups; the bot reports failure rather than claiming
-  deletion if the brain cannot confirm it.
+  personal memories. “امسح ذاكرتي” requests deletion of that member's saved memories
+  and conversation turns across groups.
+- “تذكر للمجموعة ...” stores group-owned shared memory only after the bot verifies
+  the sender is a group administrator. “ذاكرة المجموعة” and “العقل الجماعي” read
+  facts for the current chat only. “امسح ذاكرة المجموعة” deletes shared facts only
+  after administrator verification. These shared facts are separate from members'
+  personal memories and are included in AI context only for their originating group.
+- The bot reports failure rather than claiming a memory operation succeeded if the
+  brain cannot confirm it.
 - A local per-group delivery ledger prevents routine duplicate replies after
   a Telegram update is replayed.
 - If inbox submission fails, the existing local Gemini/Groq path remains as a
