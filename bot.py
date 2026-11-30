@@ -5672,11 +5672,25 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
         if not await is_admin(chat_id, user.id, context):
             await message.reply_text("⛔ عرض ذاكرة المجموعة يحتاج صلاحية إدارة.")
             return True
-        group_facts = [
-            fact.get("text", "")
-            for fact in info.get("nexus_facts", [])
-            if isinstance(fact, dict) and fact.get("scope") == "group"
-        ]
+        group_facts = []
+        if brain_client is not None:
+            try:
+                shared_items = await brain_client.search_shared_group_memory(
+                    chat_id=chat_id, limit=30
+                )
+                group_facts = [
+                    str(item.get("content", ""))
+                    for item in shared_items
+                    if isinstance(item, dict) and item.get("content")
+                ]
+            except Exception:
+                logger.exception("NEXUS-BRAIN shared group memory retrieval failed")
+        if not group_facts:
+            group_facts = [
+                fact.get("text", "")
+                for fact in info.get("nexus_facts", [])
+                if isinstance(fact, dict) and fact.get("scope") == "group"
+            ]
         rendered = "\n".join(f"• {item}" for item in group_facts[-20:])
         await message.reply_text(
             "ذاكرة المجموعة:\n" + (rendered if rendered else "ماكو معلومات محفوظة للمجموعة حالياً.")
@@ -5712,12 +5726,20 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
         fact_text = re.sub(r"^(?:للمجموعة)\s*", "", fact_text, flags=re.I).strip()
         if brain_client is not None:
             try:
-                await brain_client.write_memory(
-                    scope="group" if group_fact else "global",
-                    user_id=user.id,
-                    chat_id=chat_id,
-                    content=fact_text,
-                )
+                if group_fact:
+                    await brain_client.write_shared_group_memory(
+                        chat_id=chat_id,
+                        requester_user_id=user.id,
+                        category="group_rule",
+                        content=fact_text,
+                    )
+                else:
+                    await brain_client.write_memory(
+                        scope="global",
+                        user_id=user.id,
+                        chat_id=chat_id,
+                        content=fact_text,
+                    )
                 await message.reply_text("حفظتها بذاكرة نيكسوس المستقلة. 🧠")
                 return True
             except Exception:
