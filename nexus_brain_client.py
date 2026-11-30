@@ -141,6 +141,24 @@ class NexusBrainClient:
             content=content,
         )
 
+    def _forget_memory_sync(self, *, user_id):
+        user_id = str(user_id)
+        response = requests.post(
+            f"{self.base_url}/v1/memory/forget",
+            headers=self.headers,
+            json={"user_id": user_id, "requester_user_id": user_id},
+            timeout=self.request_timeout,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def forget_memory(self, *, user_id):
+        """Delete this Telegram user's persistent memories and conversation turns."""
+        return await asyncio.to_thread(
+            self._forget_memory_sync,
+            user_id=user_id,
+        )
+
     def _learn_memory_sync(self, *, user_id, chat_id, message):
         response = requests.post(
             f"{self.base_url}/v1/memory/learn",
