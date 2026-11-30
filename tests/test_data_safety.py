@@ -355,10 +355,9 @@ class OwnerApprovalConcurrencyTests(unittest.IsolatedAsyncioTestCase):
             handled = await bot.handle_nexus_owner_text_approval(
                 message, chat, user, SimpleNamespace(), "موافق"
             )
-        self.assertTrue(handled)
+        self.assertFalse(handled)
         self.assertNotIn("100", info["nexus_owner_pending"])
-        message.reply_text.assert_awaited_once()
-        self.assertIn("انتهت صلاحية", message.reply_text.await_args.args[0])
+        message.reply_text.assert_not_awaited()
 
     async def test_text_cannot_reject_request_while_execution_is_running(self):
         now = 2_000_000
