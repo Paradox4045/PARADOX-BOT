@@ -780,3 +780,70 @@ class ScheduledWorkerFeatureIsolationTests(unittest.IsolatedAsyncioTestCase):
         cleanup_games.assert_called_once_with(info, now)
         fake_bot.send_message.assert_awaited_once_with(chat_id=-1001, text="scheduled")
         backup.assert_called_once_with(-1001, automatic=True)
+
+
+class NexusDisableIsolationTests(unittest.IsolatedAsyncioTestCase):
+    def make_update(self, text):
+        message = SimpleNamespace(
+            text=text, caption=None, photo=None, video=None, animation=None,
+            video_note=None, document=None, sticker=None, voice=None,
+            audio=None, poll=None, forward_origin=None, entities=[],
+            caption_entities=[], delete=AsyncMock(), reply_text=AsyncMock(),
+        )
+        chat = SimpleNamespace(
+            id=-1001, title="Test Group", type=bot.ChatType.SUPERGROUP,
+        )
+        user = SimpleNamespace(id=42, is_bot=False, full_name="Member")
+        return SimpleNamespace(
+            effective_message=message, effective_chat=chat, effective_user=user,
+        ), message, chat, user
+
+    async def test_general_group_commands_still_run_when_nexus_is_disabled(self):
+        update, message, chat, user = self.make_update("الصلاحيات")
+        info = {
+            "locks": {}, "protection_exemptions": [],
+            "protection_enabled": True, "bad_words_enabled": True,
+        }
+        with (
+            patch.object(bot, "handle_bot_pause_control", new=AsyncMock(return_value=False)),
+            patch.object(bot, "handle_nexus_control", new=AsyncMock(return_value=False)),
+            patch.object(bot, "nexus_is_enabled", return_value=False),
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "count_activity", new=AsyncMock()),
+            patch.object(bot, "handle_group_text_commands", new=AsyncMock(return_value=True)) as general_commands,
+            patch.object(bot, "handle_nexus_owner_text_approval", new=AsyncMock()) as owner_approval,
+            patch.object(bot, "nexus_owner_command_brain", new=AsyncMock()) as owner_brain,
+            patch.object(bot, "handle_nexus_feature_commands", new=AsyncMock()) as nexus_features,
+            patch.object(bot, "track_group_message") as recap_tracking,
+            patch.object(bot, "nexus_award_reputation") as reputation,
+        ):
+            await bot.moderate(update, SimpleNamespace())
+        general_commands.assert_awaited_once()
+        owner_approval.assert_not_awaited()
+        owner_brain.assert_not_awaited()
+        nexus_features.assert_not_awaited()
+        recap_tracking.assert_not_called()
+        reputation.assert_not_called()
+
+    async def test_group_link_protection_still_runs_when_nexus_is_disabled(self):
+        update, message, chat, user = self.make_update("https://example.com")
+        info = {
+            "locks": {}, "protection_exemptions": [],
+            "protection_enabled": True, "bad_words_enabled": True,
+        }
+        with (
+            patch.object(bot, "handle_bot_pause_control", new=AsyncMock(return_value=False)),
+            patch.object(bot, "handle_nexus_control", new=AsyncMock(return_value=False)),
+            patch.object(bot, "nexus_is_enabled", return_value=False),
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "count_activity", new=AsyncMock()),
+            patch.object(bot, "handle_group_text_commands", new=AsyncMock(return_value=False)),
+            patch.object(bot, "handle_game_text", new=AsyncMock(return_value=False)),
+            patch.object(bot, "is_admin", new=AsyncMock(return_value=False)),
+            patch.object(bot, "assigned_role", return_value=None),
+            patch.object(bot, "contains_message_link", return_value=True),
+            patch.object(bot, "issue_warning", new=AsyncMock()) as warning,
+        ):
+            await bot.moderate(update, SimpleNamespace())
+        message.delete.assert_awaited_once()
+        warning.assert_awaited_once()
