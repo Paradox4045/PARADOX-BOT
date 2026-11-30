@@ -8196,6 +8196,14 @@ async def nexus_owner_command_brain(update, context):
                 item for item in candidates
                 if str(item.get("user_id")) == str(requested_user_id)
             ]
+        else:
+            # The delete capability requires a concrete target; never guess the
+            # latest group message when the owner did not name/reply to anyone.
+            await message.reply_text(
+                "حدد العضو المقصود أو رد مباشرة على الرسالة اللي تريد حذفها؛ "
+                "ما راح أخمّن صاحب آخر رسالة."
+            )
+            return True
 
         if not candidates:
             await message.reply_text("ما عندي رسالة مطابقة وآمنة للحذف ضمن سجل الرسائل المتاح.")
