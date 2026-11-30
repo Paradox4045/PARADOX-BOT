@@ -6024,7 +6024,12 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
         await message.reply_text("🛑 أوقفت المبادرة الاجتماعية، وأبقى أرد إذا تنادوني أو تردون على رسالتي.")
         return True
 
-    if not addressed and not replied_to_bot:
+    raw_memory_command = normalize_message(raw_text) in (
+        "شنو تتذكر عني", "ذكرياتي", "ذاكرتي",
+        "امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي",
+        "ذاكرة المجموعة",
+    )
+    if not addressed and not replied_to_bot and not raw_memory_command:
         if (
             not info.get("nexus_social_enabled", False)
             or not _nexus_social_candidate(raw_text)
