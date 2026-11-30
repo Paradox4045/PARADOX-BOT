@@ -948,18 +948,9 @@ class StableGroupBackupCallbackTests(unittest.TestCase):
             }
             with patch.object(bot, "DATA_FILE", data_file):
                 created = bot.create_group_backup(-100123)
-                keyboard = bot.backup_menu_keyboard(-100123)
-                # Build the same listing keyboard used by the callback handler.
-                stamp = "2026-11-30 00:00"
-                listing = bot.InlineKeyboardMarkup([[
-                    bot.InlineKeyboardButton(
-                        f"♻️ استعادة {stamp}",
-                        callback_data=f"bk:restore:-100123:{created.stem}",
-                    ),
-                    bot.InlineKeyboardButton(
-                        "🗑️", callback_data=f"bk:delete:-100123:{created.stem}",
-                    ),
-                ]])
+                listing = bot.backup_list_keyboard(
+                    -100123, bot.list_group_backups(-100123)
+                )
                 callback = listing.inline_keyboard[0][0].callback_data
                 self.assertEqual(
                     callback, f"bk:restore:-100123:{created.stem}"
