@@ -5852,6 +5852,68 @@ def _nexus_forget_member_data(info, user_id):
 
     return removed
 
+def _nexus_forget_member_backups(chat_id, user_id):
+    """Scrub this member's records from locally retained backups for this group."""
+    result = {"group_backups": 0, "pre_import_backups": 0, "unreadable": 0}
+    uid = str(user_id)
+
+    def rewrite(path, payload):
+        temp_path = path.with_name(f"{path.name}.{time.time_ns()}.tmp")
+        try:
+            with temp_path.open("w", encoding="utf-8") as output:
+                json.dump(payload, output, ensure_ascii=False, indent=2)
+                output.flush()
+                os.fsync(output.fileno())
+            os.replace(temp_path, path)
+        finally:
+            if temp_path.exists():
+                temp_path.unlink()
+
+    for path in list_group_backups(chat_id):
+        try:
+            if path.stat().st_size > MAX_FULL_BACKUP_BYTES:
+                result["unreadable"] += 1
+                continue
+            with path.open("r", encoding="utf-8") as source:
+                payload = json.load(source)
+            if (
+                not isinstance(payload, dict)
+                or payload.get("format") != "PARADOX_GROUP_BACKUP_V1"
+                or str(payload.get("chat_id")) != str(int(chat_id))
+                or not isinstance(payload.get("group"), dict)
+            ):
+                result["unreadable"] += 1
+                continue
+            removed = _nexus_forget_member_data(payload["group"], uid)
+            if sum(removed.values()):
+                rewrite(path, payload)
+                result["group_backups"] += 1
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            result["unreadable"] += 1
+
+    # Pre-import snapshots are full-data files; scrub only the current group.
+    chat_key = str(int(chat_id))
+    pattern = f"{DATA_FILE.name}.pre-import-*.bak"
+    for path in DATA_FILE.parent.glob(pattern):
+        try:
+            if path.stat().st_size > MAX_FULL_BACKUP_BYTES * 5:
+                result["unreadable"] += 1
+                continue
+            with path.open("r", encoding="utf-8") as source:
+                payload = json.load(source)
+            chats = payload.get("chats") if isinstance(payload, dict) else None
+            group_info = chats.get(chat_key) if isinstance(chats, dict) else None
+            if not isinstance(group_info, dict):
+                continue
+            removed = _nexus_forget_member_data(group_info, uid)
+            if sum(removed.values()):
+                rewrite(path, payload)
+                result["pre_import_backups"] += 1
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            result["unreadable"] += 1
+
+    return result
+
 def _nexus_social_candidate(text):
     """يرصد الرسائل التي تستحق مداخلة اجتماعية دون الرد على كل رسالة."""
     raw = re.sub(r"\s+", " ", str(text or "")).strip()
@@ -6079,6 +6141,7 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
 
     if normalized_prompt in ("امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي"):
         removed = _nexus_forget_member_data(info, user.id)
+        backups = _nexus_forget_member_backups(chat_id, user.id)
         save_data()
         total = sum(removed.values())
         await message.reply_text(
@@ -6089,8 +6152,12 @@ async def nexus_ai_reply(message, chat_id, user, text, context):
             f"• رسائل سجل الملخصات: {removed['recap_messages']}\n"
             f"• سجل نشاطك: {removed['activity']}\n"
             f"• أدوار المحادثة المرتبطة بحسابك: {removed['conversation_turns']}\n"
-            f"المجموع: {total} سجل.\n"
-            "ملاحظة: النسخ الاحتياطية القديمة والرسائل غير المنسوبة لحساب محدد لا تُحذف تلقائياً."
+            f"• نسخ المجموعة الاحتياطية التي نُقّحت: {backups['group_backups']}\n"
+            f"• نسخ ما قبل الاستيراد التي نُقّحت: {backups['pre_import_backups']}\n"
+            f"المجموع: {total} سجل حي.\n"
+            "النسخ التي سبق تصديرها خارج البوت لا يمكن حذفها عن بُعد، "
+            "والرسائل القديمة غير المنسوبة لحساب محدد لا تُحذف حتى لا تتأثر بيانات غيرك."
+            + (f"\nتنبيه: تعذر تنقيح {backups['unreadable']} نسخة محلية." if backups['unreadable'] else "")
         )
         return True
 
