@@ -60,8 +60,11 @@ class NexusBrainClient:
                 status_response.raise_for_status()
                 return {"accepted": True, "created": False, **status_response.json()}
             except requests.HTTPError as status_error:
-                if getattr(status_error.response, "status_code", None) == 404:
+                status_code = getattr(status_error.response, "status_code", None)
+                if status_code == 404:
                     raise submit_error
+                if status_code and 400 <= status_code < 500 and status_code != 429:
+                    raise status_error
                 raise NexusBrainSubmissionUncertain(
                     "Inbox submission may have succeeded; status lookup failed"
                 ) from submit_error
@@ -167,6 +170,11 @@ class NexusBrainClient:
                         "status": "failed",
                         "error": str(status.get("last_error") or "processing_failed")[:200],
                     }
+            except requests.HTTPError as exc:
+                status_code = getattr(exc.response, "status_code", None)
+                if status_code and 400 <= status_code < 500 and status_code != 429:
+                    raise
+                last_error = exc
             except requests.RequestException as exc:
                 last_error = exc
             await asyncio.sleep(poll_interval)
