@@ -245,6 +245,7 @@ class NexusMemoryTests(unittest.TestCase):
             id=-1005004, title="Test Group", type=bot.ChatType.SUPERGROUP
         )
         member = self.user(111, "Member One")
+        member.is_bot = False
         update = SimpleNamespace(
             effective_message=message, effective_chat=chat, effective_user=member
         )
