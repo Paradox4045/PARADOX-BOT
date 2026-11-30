@@ -8025,6 +8025,10 @@ async def execute_nexus_owner_action(chat_id, pending, context, actor):
             raise TelegramError("Target is not an active group member")
         if target_member.status in ("administrator", "creator"):
             raise TelegramError("Target is a Telegram administrator")
+        # Match the ordinary moderation path: an internal group owner cannot
+        # be moderated by an equal-rank owner through the AI approval route.
+        if await is_group_owner(chat_id, target_id, context):
+            raise TelegramError("Target is an internal group owner")
         target_user = target_member.user
         target_name = str(pending.get("target_name") or target_user.full_name)
 
