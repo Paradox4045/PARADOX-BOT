@@ -5453,7 +5453,7 @@ def track_nexus_group_context(chat_id, user, text):
 
 
 async def _sync_legacy_group_memories(client, chat_id, context):
-    """Move legacy shared group facts into NEXUS-BRAIN only if their author is still an admin."""
+    """Migrate a small batch of legacy group facts only when their author is still an admin."""
     info = chat_data(chat_id)
     facts = info.get("nexus_facts", [])
     if not isinstance(facts, list):
@@ -5462,8 +5462,9 @@ async def _sync_legacy_group_memories(client, chat_id, context):
     if not isinstance(synced, list):
         synced = []
     known = set(str(item) for item in synced)
-    changed = False
 
+    candidates = []
+    author_ids = set()
     for fact in facts:
         if not isinstance(fact, dict) or fact.get("scope") != "group":
             continue
@@ -5478,28 +5479,64 @@ async def _sync_legacy_group_memories(client, chat_id, context):
         )
         if marker in known:
             continue
+        candidates.append((marker, user_id, fact_text))
+        author_ids.add(user_id)
+
+    if not candidates:
+        return
+
+    try:
+        administrators = await context.bot.get_chat_administrators(chat_id)
+    except Exception:
+        logger.exception("Could not verify group administrators for legacy memory migration")
+        return
+
+    authorized_ids = {
+        str(item.user.id)
+        for item in administrators
+        if getattr(item, "user", None) is not None
+        and not getattr(item.user, "is_bot", False)
+    }
+    for user_id in author_ids - authorized_ids:
+        role = assigned_role(chat_id, int(user_id))
+        if role not in ("owner", "deputy", "admin"):
+            continue
         try:
-            authorized = await is_admin(chat_id, int(user_id), context)
+            member = await get_member(chat_id, int(user_id), context)
         except Exception:
             logger.exception("Could not verify legacy group-memory author %s", user_id)
             continue
-        if not authorized:
-            continue
-        try:
-            await client.write_shared_group_memory(
+        if is_active_group_member(member):
+            authorized_ids.add(user_id)
+
+    # Bound migration work per incoming request; remaining facts are handled later.
+    batch = [item for item in candidates if item[1] in authorized_ids][:10]
+    if not batch:
+        return
+
+    results = await asyncio.gather(
+        *(
+            client.write_shared_group_memory(
                 chat_id=chat_id,
                 requester_user_id=user_id,
                 category="legacy_import",
                 content=fact_text,
             )
-        except Exception:
-            logger.exception("Could not migrate a legacy group memory for chat %s", chat_id)
+            for _, user_id, fact_text in batch
+        ),
+        return_exceptions=True,
+    )
+    for (marker, user_id, _), result in zip(batch, results):
+        if isinstance(result, Exception):
+            logger.error(
+                "Could not migrate legacy group memory for chat %s (author %s): %s",
+                chat_id, user_id, type(result).__name__,
+            )
             continue
         known.add(marker)
-        changed = True
 
-    if changed:
-        info["nexus_brain_synced_group_facts"] = list(known)[-200:]
+    if len(known) > len(synced):
+        info["nexus_brain_synced_group_facts"] = sorted(known)[-200:]
         save_data()
 
 
@@ -6996,9 +7033,12 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
             deleted = before - len(info["nexus_facts"])
             save_data()
         # احذف أيضاً حقائق المجموعة القديمة المخزونة محلياً حتى لا تظهر مجدداً كنسخة احتياطية.
-        local_before = len(info.get("nexus_facts", []))
+        local_facts = info.get("nexus_facts", [])
+        if not isinstance(local_facts, list):
+            local_facts = []
+        local_before = len(local_facts)
         info["nexus_facts"] = [
-            fact for fact in info.get("nexus_facts", [])
+            fact for fact in local_facts
             if not (isinstance(fact, dict) and fact.get("scope") == "group")
         ]
         local_deleted = local_before - len(info["nexus_facts"])
