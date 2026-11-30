@@ -8265,6 +8265,10 @@ async def execute_nexus_owner_action(chat_id, pending, context, actor):
     """Single execution path for callback/text approvals; keeps logs and state aligned."""
     action = str(pending.get("action", ""))
     info = chat_data(chat_id)
+    if pending.get("chat_id") is not None and str(pending.get("chat_id")) != str(chat_id):
+        raise TelegramError("Pending action belongs to a different group")
+    if pending.get("owner_id") is not None and str(pending.get("owner_id")) != str(actor.id):
+        raise TelegramError("Pending action belongs to a different owner")
 
     if action in ("mute", "unmute", "ban"):
         bot_member = await context.bot.get_chat_member(chat_id, context.bot.id)
@@ -8381,6 +8385,15 @@ async def nexus_owner_command_callback(update, context):
     if not await is_group_owner(chat.id, user.id, context):
         await query.answer("الموافقة متاحة لمالك هذه المجموعة فقط.", show_alert=True)
         return
+    if (
+        str(pending.get("chat_id", "")) != str(chat.id)
+        or str(pending.get("owner_id", "")) != str(user.id)
+    ):
+        await query.answer(
+            "هذا الطلب لا يطابق المجموعة أو المالك الذي أنشأه. أرسل الطلب من جديد.",
+            show_alert=True,
+        )
+        return
     if int(time.time()) - int(pending.get("created", 0)) > NEXUS_OWNER_PENDING_TTL:
         pending_map.pop(parts[2], None)
         save_data()
@@ -8464,6 +8477,14 @@ async def handle_nexus_owner_text_approval(message, chat, user, context, text):
             return True
 
     request_key, pending = selected
+    if (
+        str(pending.get("chat_id", "")) != str(chat.id)
+        or str(pending.get("owner_id", "")) != str(user.id)
+    ):
+        await message.reply_text(
+            "هذا الطلب لا يطابق المجموعة أو المالك الذي أنشأه. أرسل الطلب من جديد."
+        )
+        return True
     if pending.get("status") == "executing":
         await message.reply_text("⏳ هذا الطلب قيد المعالجة بالفعل، ما راح أغيّر قراره أثناء التنفيذ.")
         return True
