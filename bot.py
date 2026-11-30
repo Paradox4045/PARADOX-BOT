@@ -22,7 +22,7 @@ from nexus_brain import (
     allowed_admin_actions,
     build_admin_intent_prompt, build_cognitive_guidance,
 )
-from nexus_brain_client import NexusBrainClient
+from nexus_brain_client import NexusBrainClient, NexusBrainSubmissionUncertain
 
 from telegram import (
     Update, ChatPermissions, InlineKeyboardButton,
@@ -5488,6 +5488,8 @@ async def _deliver_nexus_brain_reply(
             return
 
         info = chat_data(chat_id)
+        if not info.get("nexus_ai_enabled", True):
+            return
         delivered = info.setdefault("nexus_brain_delivered_updates", [])
         if delivery_key in delivered:
             return
@@ -5518,6 +5520,26 @@ async def _deliver_nexus_brain_reply(
     finally:
         pending = context.application.bot_data.get("nexus_brain_pending_updates", set())
         pending.discard(f"{chat_id}:{delivery_key}")
+
+
+def _schedule_nexus_brain_tasks(
+    client, update_id, user_id, chat_id, prompt, message, context
+):
+    context.application.create_task(
+        _deliver_nexus_brain_reply(
+            client,
+            str(update_id),
+            chat_id,
+            message.message_id,
+            getattr(message, "message_thread_id", None),
+            context,
+        ),
+        update=None,
+    )
+    context.application.create_task(
+        _learn_nexus_brain_memory(client, user_id, chat_id, prompt),
+        update=None,
+    )
 
 
 async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
@@ -5734,27 +5756,20 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
                 chat_id=chat_id,
                 message=brain_message,
             )
+        except NexusBrainSubmissionUncertain:
+            # لا نستخدم المسار المحلي لأن الطلب ربما وصل وتم حفظه بالفعل.
+            logger.exception("NEXUS-BRAIN submission acknowledgement was ambiguous")
+            _schedule_nexus_brain_tasks(
+                brain_client, delivery_id, user.id, chat_id, prompt, message, context
+            )
+            return True
         except Exception:
             pending.discard(pending_key)
             logger.exception("Could not submit Telegram update to NEXUS-BRAIN")
-            # عند تعطل العقل المستقل، نرجع للمسار المحلي الموجود بدلاً من إسكات البوت.
+            # عند فشل مؤكد قبل الحفظ، نرجع للمسار المحلي الموجود.
         else:
-            context.application.create_task(
-                _deliver_nexus_brain_reply(
-                    brain_client,
-                    delivery_id,
-                    chat_id,
-                    message.message_id,
-                    getattr(message, "message_thread_id", None),
-                    context,
-                ),
-                update=None,
-            )
-            context.application.create_task(
-                _learn_nexus_brain_memory(
-                    brain_client, user.id, chat_id, prompt
-                ),
-                update=None,
+            _schedule_nexus_brain_tasks(
+                brain_client, delivery_id, user.id, chat_id, prompt, message, context
             )
             return True
 
