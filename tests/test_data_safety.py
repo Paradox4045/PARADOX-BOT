@@ -42,6 +42,27 @@ class TemporaryModerationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RoleAssignmentSafetyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_private_report_recipients_exclude_departed_internal_admins(self):
+        active_member = SimpleNamespace(status="member")
+        inactive_member = SimpleNamespace(status="left")
+        context = SimpleNamespace()
+        roles = {
+            "10": {"role": "owner"},
+            "20": {"role": "deputy"},
+            "30": {"role": "admin"},
+            "40": {"role": "observer"},
+            "invalid": {"role": "admin"},
+        }
+        with patch.object(
+            bot, "get_member",
+            new=AsyncMock(side_effect=[active_member, None, inactive_member]),
+        ) as get_member:
+            recipients = await bot.active_internal_report_recipients(
+                -1001, roles, context
+            )
+        self.assertEqual(recipients, {10})
+        self.assertEqual(get_member.await_count, 3)
+
     async def test_role_assignment_rejects_users_who_are_not_active_members(self):
         message = SimpleNamespace(reply_text=AsyncMock())
         actor = SimpleNamespace(id=10)
