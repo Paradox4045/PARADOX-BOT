@@ -17,6 +17,7 @@ from collections import defaultdict, deque
 import requests
 from nexus_brain_client import NexusBrainClient, NexusBrainSubmissionUncertain
 from nexus_memory_correction import parse_memory_correction
+from nexus_memory_conflicts import resolve_memory_matches, describe_memory_record
 
 from nexus_ai_failover import first_valid_response
 from nexus_owner_approval import decision_for_text, select_pending
@@ -6432,57 +6433,71 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
             usage.pop(next(iter(usage)))
         save_data()
 
-        own_facts = []
+        memory_records = []
         if brain_client is not None:
             try:
                 memories = await brain_client.search_memory(
                     user_id=user.id, chat_id=chat_id, limit=12
                 )
-                own_facts = [
-                    str(item.get("content", "")).strip()
+                memory_records = [
+                    dict(item)
                     for item in memories
-                    if isinstance(item, dict) and item.get("content")
+                    if isinstance(item, dict) and str(item.get("content", "")).strip()
                 ]
             except Exception:
                 logger.exception("NEXUS-BRAIN targeted memory retrieval failed")
-        if not own_facts:
-            own_facts = [
-                str(fact.get("text", "")).strip()
+        if not memory_records:
+            memory_records = [
+                {
+                    "content": str(fact.get("text", "")).strip(),
+                    "category": "local_fallback",
+                    "created_at": fact.get("created_at"),
+                }
                 for fact in info.get("nexus_facts", [])
                 if isinstance(fact, dict)
                 and fact.get("scope") == "user"
                 and str(fact.get("user_id")) == str(user.id)
                 and fact.get("text")
             ]
-        query_terms = {
-            token for token in normalize_game_text(normalized_prompt).split()
-            if len(token) > 1 and token not in {
-                "شنو", "ما", "هو", "هي", "عندي", "الي", "إلي",
-                "المفضل", "المفضلة", "تتذكر", "اذكرلي", "قلتلك",
-                "حفظت", "لون", "شي", "شيء",
-            }
-        }
-        ranked = []
-        for fact in own_facts:
-            fact_terms = set(normalize_game_text(fact).split())
-            score = len(query_terms & fact_terms)
-            if score:
-                ranked.append((score, fact))
-        ranked.sort(key=lambda item: item[0], reverse=True)
-        if not ranked:
+
+        resolution, matches = resolve_memory_matches(prompt, memory_records)
+        if resolution == "none" or not matches:
             await message.reply_text("راجعت ذكرياتي، وما لكيت معلومة محفوظة تطابق سؤالك.")
             return True
-        best_score = ranked[0][0]
-        matches = [fact for score, fact in ranked if score == best_score][:3]
-        try:
-            await context.bot.send_message(
-                chat_id=user.id,
-                text="هاي المعلومة الأقرب لسؤالك من ذاكرتي:\n"
-                + "\n".join(f"• {fact}" for fact in matches),
+
+        if resolution == "conflict":
+            conflict_lines = []
+            for index, record in enumerate(matches, 1):
+                fact_text = str(record.get("content") or record.get("text") or "").strip()
+                details = describe_memory_record(record)
+                conflict_lines.append(
+                    f"{index}) {fact_text}\n   <{details}>"
+                )
+            private_text = (
+                "لقيت تعارضاً محتملاً بين أكثر من سجل بذاكرتي، لذلك ما راح أختار معلومة عشوائياً:\n\n"
+                + "\n\n".join(conflict_lines)
+                + "\n\nتاريخ التحديث يوضح وقت حفظ السجل، مو بالضرورة وقت حدوث المعلومة، "
+                "والمصدر التفصيلي غير مسجل دائماً بالسجلات القديمة.\n"
+                "أكدلي الصحيح بتصحيح صريح، مثلاً:\n"
+                "صحح المعلومة السابقة: لون الاختبار المفضل عندي هو البنفسجي، واستبدل الأزرق بالبنفسجي."
             )
-            await message.reply_text("لكيت المعلومة بذاكرتي ودزّيتها إلك بالخاص. 📩")
+        else:
+            record = matches[0]
+            fact_text = str(record.get("content") or record.get("text") or "").strip()
+            private_text = (
+                "هاي المعلومة الأقرب لسؤالك من ذاكرتي:\n"
+                f"• {fact_text}\n"
+                f"{describe_memory_record(record)}"
+            )
+
+        try:
+            await context.bot.send_message(chat_id=user.id, text=private_text)
+            if resolution == "conflict":
+                await message.reply_text("لكيت تعارضاً بين سجلات الذاكرة ودزّيتلك التفاصيل بالخاص حتى تأكدلي الصحيح. 📩")
+            else:
+                await message.reply_text("لكيت المعلومة بذاكرتي ودزّيتها إلك بالخاص. 📩")
         except TelegramError:
-            await message.reply_text("المعلومة موجودة، بس افتح محادثتي الخاصة واضغط Start حتى أگدر أدزّها إلك بأمان.")
+            await message.reply_text("افتح محادثتي الخاصة واضغط Start حتى أگدر أدزّلك تفاصيل الذاكرة بأمان.")
         return True
 
     if normalized_prompt in ("امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي"):
