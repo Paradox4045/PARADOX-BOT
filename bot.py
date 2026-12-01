@@ -23,6 +23,7 @@ from nexus_brain import (
     allowed_admin_actions,
     build_admin_intent_prompt, build_cognitive_guidance,
 )
+from nexus_tools import dispatch_read_only_tool
 
 from telegram import (
     Update, ChatPermissions, InlineKeyboardButton,
@@ -6507,6 +6508,18 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
             await message.reply_text("حفظتها بالذاكرة، وأرجعلها من نحتاجها. 🧠")
         else:
             await message.reply_text("هاي المعلومة محفوظة عندي من قبل. 🧠")
+        return True
+
+    # نفّذ أدوات القراءة الموثوقة محلياً حيث توجد إعدادات المجموعة الفعلية.
+    # هذا المسار مستقل عن رد Gemini ولا يسمح له باختلاق نتيجة الإعداد.
+    tool_result = dispatch_read_only_tool(
+        prompt,
+        group_id=chat_id,
+        group_settings=info,
+    )
+    if tool_result is not None:
+        logger.info("NEXUS tool executed: %s for chat %s", tool_result.tool, chat_id)
+        await message.reply_text(tool_result.reply)
         return True
 
     # إذا تم إعداد NEXUS-BRAIN، تُحفظ الرسالة أولاً في صندوقه الدائم.
