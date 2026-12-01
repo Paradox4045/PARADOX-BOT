@@ -6471,7 +6471,7 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
                 fact_text = str(record.get("content") or record.get("text") or "").strip()
                 details = describe_memory_record(record)
                 conflict_lines.append(
-                    f"{index}) {fact_text}\n   <{details}>"
+                    f"{index}) {fact_text}\n   ({details})"
                 )
             private_text = (
                 "لقيت تعارضاً محتملاً بين أكثر من سجل بذاكرتي، لذلك ما راح أختار معلومة عشوائياً:\n\n"
