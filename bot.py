@@ -6411,6 +6411,80 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
             await message.reply_text("افتح محادثتي الخاصة واضغط Start، وبعدها أگدر أرسللك ذكرياتك بأمان.")
         return True
 
+    # Targeted personal-memory questions bypass the Gemini conversation inbox.
+    memory_question = bool(re.search(
+        r"(?:شنو|ما هو|ماهي|اذكرلي|تتذكر).*(?:عندي|إلي|الي|المفضل|المفضلة|قلتلك|حفظت)",
+        normalized_prompt,
+    ))
+    if memory_question:
+        usage = info.setdefault("nexus_memory_read_usage", {})
+        day = time.strftime("%Y-%m-%d", time.gmtime())
+        user_key = str(user.id)
+        user_usage = usage.get(user_key, {})
+        if user_usage.get("day") != day:
+            user_usage = {"day": day, "count": 0}
+        if int(user_usage.get("count", 0)) >= 20:
+            await message.reply_text("وصلت للحد اليومي لاسترجاع الذكريات. جرّب باچر حتى تبقى الذاكرة محمية. 🧠")
+            return True
+        user_usage["count"] = int(user_usage.get("count", 0)) + 1
+        usage[user_key] = user_usage
+        if len(usage) > 1000:
+            usage.pop(next(iter(usage)))
+        save_data()
+
+        own_facts = []
+        if brain_client is not None:
+            try:
+                memories = await brain_client.search_memory(
+                    user_id=user.id, chat_id=chat_id, limit=12
+                )
+                own_facts = [
+                    str(item.get("content", "")).strip()
+                    for item in memories
+                    if isinstance(item, dict) and item.get("content")
+                ]
+            except Exception:
+                logger.exception("NEXUS-BRAIN targeted memory retrieval failed")
+        if not own_facts:
+            own_facts = [
+                str(fact.get("text", "")).strip()
+                for fact in info.get("nexus_facts", [])
+                if isinstance(fact, dict)
+                and fact.get("scope") == "user"
+                and str(fact.get("user_id")) == str(user.id)
+                and fact.get("text")
+            ]
+        query_terms = {
+            token for token in normalize_game_text(normalized_prompt).split()
+            if len(token) > 1 and token not in {
+                "شنو", "ما", "هو", "هي", "عندي", "الي", "إلي",
+                "المفضل", "المفضلة", "تتذكر", "اذكرلي", "قلتلك",
+                "حفظت", "لون", "شي", "شيء",
+            }
+        }
+        ranked = []
+        for fact in own_facts:
+            fact_terms = set(normalize_game_text(fact).split())
+            score = len(query_terms & fact_terms)
+            if score:
+                ranked.append((score, fact))
+        ranked.sort(key=lambda item: item[0], reverse=True)
+        if not ranked:
+            await message.reply_text("راجعت ذكرياتي، وما لكيت معلومة محفوظة تطابق سؤالك.")
+            return True
+        best_score = ranked[0][0]
+        matches = [fact for score, fact in ranked if score == best_score][:3]
+        try:
+            await context.bot.send_message(
+                chat_id=user.id,
+                text="هاي المعلومة الأقرب لسؤالك من ذاكرتي:\n"
+                + "\n".join(f"• {fact}" for fact in matches),
+            )
+            await message.reply_text("لكيت المعلومة بذاكرتي ودزّيتها إلك بالخاص. 📩")
+        except TelegramError:
+            await message.reply_text("المعلومة موجودة، بس افتح محادثتي الخاصة واضغط Start حتى أگدر أدزّها إلك بأمان.")
+        return True
+
     if normalized_prompt in ("امسح ذاكرتي", "احذف ذاكرتي", "انس ذاكرتي"):
         if brain_client is not None:
             try:
