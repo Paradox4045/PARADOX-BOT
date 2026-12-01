@@ -16,6 +16,7 @@ from collections import defaultdict, deque
 
 import requests
 from nexus_brain_client import NexusBrainClient, NexusBrainSubmissionUncertain
+from nexus_memory_correction import parse_memory_correction
 
 from nexus_ai_failover import first_valid_response
 from nexus_owner_approval import decision_for_text, select_pending
@@ -6454,6 +6455,29 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
         await message.reply_text(
             "ذاكرة المجموعة:\n" + (rendered if rendered else "ماكو معلومات محفوظة للمجموعة حالياً.")
         )
+        return True
+
+    correction = parse_memory_correction(prompt)
+    if correction is not None:
+        if brain_client is None:
+            await message.reply_text("ذاكرة نيكسوس المستقلة مو متصلة حالياً، فما كدرت أعدّل المعلومة.")
+            return True
+        try:
+            result = await brain_client.correct_memory(
+                user_id=user.id,
+                chat_id=chat_id,
+                old_value=correction["old_value"],
+                new_value=correction["new_value"],
+            )
+            if result.get("updated"):
+                await message.reply_text("صحّحت المعلومة بذاكرتي الدائمة واستبدلت القيمة القديمة بالجديدة. 🧠")
+            elif result.get("reason") == "ambiguous":
+                await message.reply_text("لكيت أكثر من معلومة تحتوي هالقيمة. حدّدلي المعلومة المقصودة حتى ما أعدّل شي غلط.")
+            else:
+                await message.reply_text("ما لكيت القيمة القديمة بذاكرتك الدائمة، فما غيّرت أي معلومة.")
+        except Exception:
+            logger.exception("NEXUS-BRAIN durable memory correction failed")
+            await message.reply_text("ما كدرت أصحّح الذاكرة هسه. ما غيّرت أي معلومة.")
         return True
 
     save_match = re.match(
