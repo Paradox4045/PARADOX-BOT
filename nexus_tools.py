@@ -43,10 +43,10 @@ def normalize_tool_text(value: str) -> str:
 
 def _music_status_requested(text: str) -> bool:
     normalized = normalize_tool_text(text)
-    music_terms = ("اغاني", "اغنيه", "اغنيه", "موسيقي", "يوتيوب", "ميوزك")
+    music_terms = ("اغاني", "اغنيه", "اغنية", "موسيقي", "موسيقى", "يوتيوب", "ميوزك")
     inspect_terms = (
-        "شوف", "افحص", "تحقق", "تاكد", "حاله", "شغال", "شغاله",
-        "مفعل", "مفعله", "متوقف", "تشتغل", "يشتغل", "فعال",
+        "شوف", "افحص", "تحقق", "تاكد", "حاله", "حالة", "شغال", "شغاله", "شغالة",
+        "مفعل", "مفعله", "مفعلة", "متوقف", "تشتغل", "يشتغل", "فعال", "فعالة",
     )
     return any(term in normalized for term in music_terms) and any(
         term in normalized for term in inspect_terms
