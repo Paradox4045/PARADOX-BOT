@@ -6477,8 +6477,8 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
         try:
             await context.bot.send_message(
                 chat_id=user.id,
-                text="هاي المعلومة الأقرب لسؤالك من ذاكرتي:\\n"
-                + "\\n".join(f"• {fact}" for fact in matches),
+                text="هاي المعلومة الأقرب لسؤالك من ذاكرتي:\n"
+                + "\n".join(f"• {fact}" for fact in matches),
             )
             await message.reply_text("لكيت المعلومة بذاكرتي ودزّيتها إلك بالخاص. 📩")
         except TelegramError:
