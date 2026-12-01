@@ -232,6 +232,32 @@ class NexusBrainClient:
             user_id=user_id,
         )
 
+
+    def _correct_memory_sync(self, *, user_id, chat_id, old_value, new_value):
+        response = requests.post(
+            f"{self.base_url}/v1/memory/correct",
+            headers=self.headers,
+            json={
+                "user_id": str(user_id),
+                "chat_id": str(chat_id),
+                "old_value": str(old_value)[:300],
+                "new_value": str(new_value)[:300],
+            },
+            timeout=self.request_timeout,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def correct_memory(self, *, user_id, chat_id, old_value, new_value):
+        """Replace one explicitly named value in this member's durable memory."""
+        return await asyncio.to_thread(
+            self._correct_memory_sync,
+            user_id=user_id,
+            chat_id=chat_id,
+            old_value=old_value,
+            new_value=new_value,
+        )
+
     def _learn_memory_sync(self, *, user_id, chat_id, message):
         response = requests.post(
             f"{self.base_url}/v1/memory/learn",
