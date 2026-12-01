@@ -124,6 +124,35 @@ class TestNexusBrainClient(unittest.IsolatedAsyncioTestCase):
             },
         )
 
+
+    async def test_correct_memory_uses_explicit_replacement_endpoint(self):
+        captured = {}
+
+        def fake_post(url, headers, json, timeout):
+            captured.update(url=url, payload=json)
+            return FakeResponse({"updated": True, "reason": "memory_corrected"})
+
+        with patch("nexus_brain_client.requests.post", fake_post):
+            client = NexusBrainClient("https://brain.example", "token")
+            result = await client.correct_memory(
+                user_id=321,
+                chat_id=-200,
+                old_value="البنفسجي",
+                new_value="الأزرق",
+            )
+
+        self.assertTrue(result["updated"])
+        self.assertEqual(captured["url"], "https://brain.example/v1/memory/correct")
+        self.assertEqual(
+            captured["payload"],
+            {
+                "user_id": "321",
+                "chat_id": "-200",
+                "old_value": "البنفسجي",
+                "new_value": "الأزرق",
+            },
+        )
+
     async def test_learn_memory_uses_selective_memory_endpoint(self):
         captured = {}
 
