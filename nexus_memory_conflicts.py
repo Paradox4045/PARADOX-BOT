@@ -50,8 +50,7 @@ def resolve_memory_matches(query, records):
     if not query_tokens:
         return "none", []
 
-    ranked = []
-    seen = set()
+    deduplicated = {}
     for record in records or []:
         if not isinstance(record, dict):
             continue
@@ -59,9 +58,15 @@ def resolve_memory_matches(query, records):
         if not content:
             continue
         normalized = " ".join(sorted(_tokens(content)))
-        if not normalized or normalized in seen:
+        if not normalized:
             continue
-        seen.add(normalized)
+        previous = deduplicated.get(normalized)
+        if previous is None or _timestamp_key(record) > _timestamp_key(previous):
+            deduplicated[normalized] = record
+
+    ranked = []
+    for record in deduplicated.values():
+        content = str(record.get("content") or record.get("text") or "").strip()
         fact_tokens = _tokens(content)
         score = len(query_tokens & fact_tokens)
         if score:
@@ -90,9 +95,11 @@ def describe_memory_record(record):
     if isinstance(updated, datetime):
         date_text = updated.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     elif isinstance(updated, str) and updated.strip():
-        date_text = updated.strip().replace("T", " ")[:16]
-        if date_text:
-            date_text += " UTC"
+        try:
+            parsed = datetime.fromisoformat(updated.strip().replace("Z", "+00:00"))
+            date_text = parsed.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        except ValueError:
+            date_text = updated.strip()[:32]
     elif isinstance(updated, (int, float)) and updated > 0:
         date_text = datetime.fromtimestamp(updated, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     else:
