@@ -368,8 +368,9 @@ def normalize_owner_plan_response(value: Mapping[str, Any]) -> dict[str, Any]:
     # never supplies a Telegram user/message ID. Trusted IDs come from the update.
     if not target_name and frame.references.get("target") == "reply_target":
         target_name = "reply_target"
-    if step.capability_id == "delete_last" and target_name == "reply_target":
-        target_name = ""
+    target_kind = str(frame.references.get("target_kind", "")).strip().casefold()
+    if target_kind not in {"message", "person", "person_last_message"}:
+        target_kind = ""
     duration = int(arguments.get("duration_seconds", 3600))
     if step.capability_id == "mute" and not 60 <= duration <= 30 * 86400:
         raise ValueError("Owner intent response contains an invalid mute duration")
@@ -382,6 +383,7 @@ def normalize_owner_plan_response(value: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "action": step.capability_id,
         "target_name": target_name,
+        "target_kind": target_kind,
         "duration": duration,
         "clarification": clarification,
         "permission_changes": permission_changes,
@@ -585,6 +587,15 @@ def build_unified_intent_prompt(
         "إذا كانت هذه القدرات معروضة؛ كل اقتراح إداري يبقى غير منفذ ويحتاج بوابة "
         "الصلاحيات والموافقة المستقلة. إذا لم توجد قدرة مطابقة أو كان المقصد غامضاً، "
         "اترك steps فارغة واسأل سؤال توضيح واحداً. لا تخمّن الهدف أو القيم المحذوفة. "
+        "ميّز دائماً بين مرجع الشخص ومرجع الرسالة، ولا تحوّل أحدهما إلى الآخر. "
+        "عند طلب حذف رسالة بعينها مثل «هاي الرسالة» أو «الرسالة اللي رديت عليها»، ضع "
+        "references.target_kind='message' وarguments.target='reply_message'. "
+        "إذا قال «اللي قبلها» وهو يشير إلى رسالة الرد المباشرة، استخدم "
+        "references.target_kind='message' وarguments.target='previous_message' فقط إذا ظهرت رسالة سابقة واحدة واضحة في السياق. "
+        "عند طلب حذف آخر كلام كتبه شخص مثل «احذف كلامه الأخير»، استخدم "
+        "references.target_kind='person_last_message' وحدد الشخص عبر reply_target أو speaker_n أو اسم صريح. "
+        "إذا كان المقصود شخصاً لا رسالة، استخدم references.target_kind='person'. "
+        "لا تستنتج message_id أو user_id من النموذج؛ التطبيق يحل مراجع الرسائل والأشخاص محلياً من بيانات تيليجرام الموثوقة. "
         "إذا كان الطلب يشير بضمير إلى صاحب رسالة الرد المباشرة، ضع arguments.target=\"reply_target\" وreferences.target=\"reply_target\"؛ "
         "إذا أشار المالك إلى مشارك ضمن سياق المجموعة مثل الشخص الأول أو الثاني، استخدم فقط "
         "معرّف speaker_n الظاهر بجانب رسائله في السياق وضعه في arguments.target وreferences.target؛ "
