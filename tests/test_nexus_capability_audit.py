@@ -22,6 +22,11 @@ class CapabilityAuditTests(unittest.TestCase):
         self.assertTrue(rows["mute"]["planner_wired"])
         self.assertFalse(rows["mute"]["tool_wired"])
 
+    def test_internal_emergency_actions_do_not_claim_telegram_api_support(self):
+        rows = {row["id"]: row for row in build_static_capability_registry()}
+        self.assertFalse(rows["emergency_on"]["api_supported"])
+        self.assertFalse(rows["emergency_on"]["api_required"])
+
     def test_live_rights_required_for_executable_now(self):
         admin = SimpleNamespace(
             status="administrator",
