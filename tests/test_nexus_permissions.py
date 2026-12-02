@@ -100,6 +100,16 @@ class NexusChatPermissionTests(unittest.TestCase):
         self.assertIsNone(parse_chat_permission_request("لا تمنع الصور"))
         self.assertIsNone(parse_chat_permission_request('قال: "امنع الصور"'))
 
+
+    def test_arabic_conjunction_waw_is_recognized_and_questions_are_ignored(self):
+        self.assertEqual(
+            parse_chat_permission_request("امنع الملصقات والفيديو"),
+            {"can_send_other_messages": False, "can_send_videos": False},
+        )
+        self.assertIsNone(
+            parse_chat_permission_request("نيكسوس شلون أمنع إرسال الصور")
+        )
+
     def test_unspecified_fields_are_not_returned(self):
         parsed = parse_chat_permission_request("اسمح بإرسال الفيديو")
         self.assertEqual(parsed, {"can_send_videos": True})
