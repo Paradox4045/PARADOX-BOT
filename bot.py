@@ -37,7 +37,9 @@ from nexus_permissions import (
     describe_chat_permission_changes,
 )
 from nexus_capability_audit import build_live_capability_report
-from nexus_references import build_reply_reference, format_reply_reference_for_prompt
+from nexus_references import (
+    build_reply_reference, format_reply_reference_for_prompt, resolve_reply_target,
+)
 
 from telegram import (
     Update, ChatPermissions, InlineKeyboardButton,
@@ -8724,23 +8726,12 @@ async def nexus_owner_command_brain(update, context):
     target_name = ""
     if action in ("mute", "unmute", "ban"):
         requested_target = str(intent.get("target_name", "")).strip()
-        reply_sender_id = reply_reference.get("sender_id")
-        reply_sender_name = str(reply_reference.get("sender_name") or "")
-        reply_target_matches = bool(
-            reply_sender_id and reply_sender_name and requested_target
-            and requested_target != "reply_target"
-            and (
-                normalize_game_text(requested_target) == normalize_game_text(reply_sender_name)
-                or normalize_game_text(requested_target) in normalize_game_text(reply_sender_name)
-                or normalize_game_text(reply_sender_name) in normalize_game_text(requested_target)
-            )
+        reply_target = resolve_reply_target(
+            reply_reference, requested_target, requester_id=user.id
         )
-        if requested_target == "reply_target":
-            if reply_sender_id and not reply_reference.get("sender_is_bot"):
-                target_id, target_name = int(reply_sender_id), reply_sender_name
-        elif reply_target_matches:
-            target_id, target_name = int(reply_sender_id), reply_sender_name
-        elif requested_target:
+        if reply_target:
+            target_id, target_name = reply_target
+        elif requested_target and requested_target != "reply_target":
             # An explicit name takes precedence over an unrelated replied-to message.
             resolved = _nexus_owner_resolve_target(chat.id, requested_target)
             if resolved:
