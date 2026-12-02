@@ -36,12 +36,21 @@ class NexusIraqiIntentCorpusTests(unittest.TestCase):
                 target_reference = case.get("expected_target_reference", "")
                 if target_kind:
                     self.assertIn(target_kind, {"message", "person", "person_last_message"})
-                    self.assertEqual(action, "delete_last" if target_kind in {"message", "person_last_message"} else action)
                     self.assertTrue(target_reference)
-                    self.assertIn(target_reference, {"reply_message", "previous_message", "reply_target"})
-                    self.assertNotEqual(target_reference, "reply_message" if target_kind != "message" else "speaker_1")
-                if target_reference.startswith("speaker_"):
-                    self.assertRegex(target_reference, r"^speaker_(?:[1-9]|[1-9][0-9])$")
+                    if target_kind == "message":
+                        self.assertEqual(action, "delete_last")
+                        self.assertIn(target_reference, {"reply_message", "previous_message"})
+                    elif target_kind == "person_last_message":
+                        self.assertEqual(action, "delete_last")
+                        self.assertTrue(
+                            target_reference == "reply_target"
+                            or re.fullmatch(r"speaker_(?:[1-9]|[1-9][0-9])", target_reference)
+                        )
+                    elif target_kind == "person":
+                        self.assertTrue(
+                            target_reference == "reply_target"
+                            or re.fullmatch(r"speaker_(?:[1-9]|[1-9][0-9])", target_reference)
+                        )
 
     def test_corpus_covers_core_iraqi_intent_risks(self):
         categories = {case["category"] for case in self.cases}
