@@ -25,8 +25,11 @@ from nexus_brain import (
     allowed_admin_actions,
     build_admin_intent_prompt, build_cognitive_guidance,
 )
-from nexus_tools import dispatch_read_only_tool
-from nexus_cognition import normalize_owner_plan_response
+from nexus_tools import dispatch_read_only_tool, dispatch_read_only_tool_by_id
+from nexus_cognition import (
+    normalize_owner_plan_response, normalize_read_only_plan_response,
+    build_read_only_intent_prompt,
+)
 from nexus_permissions import (
     normalize_chat_permission_changes,
     merge_chat_permission_values,
@@ -8481,7 +8484,7 @@ def _nexus_owner_resolve_target(chat_id, target_name):
         return None
 
 
-async def _nexus_owner_ai_plan(message, chat_id, raw_text):
+async def _nexus_owner_ai_plan(message, chat_id, raw_text, *, read_only=False):
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
     if not (gemini_key or groq_key) or not chat_data(chat_id).get("nexus_ai_enabled", True):
@@ -8503,11 +8506,18 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text):
             f"المالك رد على رسالة {reply_user.full_name if reply_user else 'مجهول'}: "
             f"{str(reply.text or reply.caption or '')[:300]}"
         )
-    prompt = build_admin_intent_prompt(
-        context_lines=lines,
-        reply_line=reply_line,
-        request_text=raw_text,
-    )
+    if read_only:
+        prompt = build_read_only_intent_prompt(
+            context="\n".join(lines),
+            reply_context=reply_line,
+            utterance=raw_text,
+        )
+    else:
+        prompt = build_admin_intent_prompt(
+            context_lines=lines,
+            reply_line=reply_line,
+            request_text=raw_text,
+        )
     gemini_payload = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {
@@ -8567,7 +8577,11 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text):
         fence = chr(96) * 3
         cleaned = str(raw_text or "").replace(fence + "json", "").replace(fence, "").strip()
         parsed = json.loads(cleaned)
-        return json.dumps(normalize_owner_plan_response(parsed), ensure_ascii=False)
+        normalized = (
+            normalize_read_only_plan_response(parsed)
+            if read_only else normalize_owner_plan_response(parsed)
+        )
+        return json.dumps(normalized, ensure_ascii=False)
 
     async def gemini_text():
         return validate_plan_response(await asyncio.to_thread(call_gemini))
@@ -8579,7 +8593,11 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text):
         raw, provider = await first_valid_response(
             gemini_text, groq_text, delay_seconds=5
         )
-        logger.info("NEXUS general intent-and-plan response served by %s", provider)
+        logger.info(
+            "NEXUS %s intent response served by %s",
+            "read-only" if read_only else "owner-action",
+            provider,
+        )
         plan = json.loads(raw)
         if not isinstance(plan, dict):
             return None
