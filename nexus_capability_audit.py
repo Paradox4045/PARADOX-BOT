@@ -84,3 +84,37 @@ def build_static_capability_registry() -> list[dict[str, Any]]:
             row["source"] = "shared capability registry + bot approval executor"
     return rows
 
+
+async def build_live_capability_report(bot: Any, chat_id: int | str) -> dict[str, Any]:
+    """Read the bot's membership and rights for a chat; makes no state changes."""
+    bot_user = await bot.get_me()
+    bot_member = await bot.get_chat_member(chat_id=chat_id, user_id=bot_user.id)
+    status = getattr(bot_member, "status", "unknown")
+    rows = build_static_capability_registry()
+    for row in rows:
+        row["status"] = evaluate_capability_status(
+            row,
+            api_supported=row["api_supported"],
+            executor_present=row["executor_present"],
+            planner_wired=row["planner_wired"],
+            tool_wired=row["tool_wired"],
+            bot_member=bot_member,
+            required_rights=tuple(row["required_rights"]),
+        )
+    visible_rights = {
+        right: _has_right(bot_member, right)
+        for right in _RIGHT_LABELS
+    }
+    return {
+        "chat_id": str(chat_id),
+        "bot_id": bot_user.id,
+        "bot_status": status,
+        "is_administrator": status == "administrator",
+        "is_creator": status in ("creator", "owner"),
+        "rights": {
+            right: {"label": _RIGHT_LABELS[right], "enabled": enabled}
+            for right, enabled in visible_rights.items()
+        },
+        "capabilities": rows,
+        "read_only": True,
+    }
