@@ -51,7 +51,7 @@ def admin_capability_manifest() -> str:
             f'الهدف مطلوب: {"نعم" if spec.requires_target else "لا"}; '
             f'مستوى الخطورة: {spec.risk}'
         )
-    return "\\n".join(rows)
+    return "\n".join(rows)
 def admin_capability_specs() -> dict:
     """Return legacy-compatible admin specs backed by the shared registry."""
     return {
