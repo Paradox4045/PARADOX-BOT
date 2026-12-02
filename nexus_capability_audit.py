@@ -110,7 +110,7 @@ def build_static_capability_registry() -> list[dict[str, Any]]:
             "api_required": False,
             "executor_present": True,
             "planner_wired": False,
-            "tool_wired": bool(tool.read_only and tool.name in tool_names),
+            "tool_wired": bool(tool.read_only),
             "required_rights": [],
             "risk": "read_only",
             "source": "nexus_tools registry",
