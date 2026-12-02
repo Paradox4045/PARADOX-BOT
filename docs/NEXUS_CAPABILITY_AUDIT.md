@@ -75,3 +75,12 @@ execution-time permission checks remain mandatory.
 The report explicitly separates `setChatPermissions` (API-supported, not
 implemented in this project) from `can_change_info`, and reports native
 Telegram Slow Mode as not configurable through Bot API.
+
+
+## Canonical metadata source
+
+API method support, required Telegram administrator rights, and executor/planner
+wiring flags are now exposed by `nexus_brain.capability_audit_metadata()`.
+The read-only audit consumes that metadata instead of maintaining a second
+permission map. Unimplemented capabilities remain in audit metadata only and
+are not included in the language model's actionable planner manifest.
