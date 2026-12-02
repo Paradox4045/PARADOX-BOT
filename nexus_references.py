@@ -213,16 +213,18 @@ def resolve_contextual_target(
         if isinstance(item, Mapping)
         and str(item.get("speaker_ref") or "").casefold() == requested
     ]
-    if len(matches) != 1:
+    unique_ids: dict[int, str] = {}
+    for item in matches:
+        try:
+            sender_id = int(item.get("user_id"))
+        except (TypeError, ValueError):
+            continue
+        name = str(item.get("name") or "").strip()
+        if sender_id > 0 and name:
+            unique_ids.setdefault(sender_id, name)
+    if len(unique_ids) != 1:
         return None
-    item = matches[0]
-    try:
-        sender_id = int(item.get("user_id"))
-    except (TypeError, ValueError):
-        return None
-    name = str(item.get("name") or "").strip()
-    if sender_id <= 0 or not name or (
-        requester_id is not None and sender_id == int(requester_id)
-    ):
+    sender_id, name = next(iter(unique_ids.items()))
+    if requester_id is not None and sender_id == int(requester_id):
         return None
     return sender_id, name
