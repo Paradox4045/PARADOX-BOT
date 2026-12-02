@@ -97,6 +97,11 @@ class LiveCapabilityAuditTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bot.calls, ["get_me", ("get_chat_member", -100123, 123)])
         self.assertTrue(report["rights"]["can_restrict_members"]["enabled"])
         self.assertFalse(report["rights"]["can_delete_messages"]["enabled"])
+        live_rows = {row["id"]: row for row in report["capabilities"]}
+        tool_status = live_rows["group.music.status"]["status"]
+        self.assertTrue(tool_status["tool_wired"])
+        self.assertFalse(tool_status["planner_wired"])
+        self.assertTrue(tool_status["executable_now"])
 
 
 if __name__ == "__main__":
