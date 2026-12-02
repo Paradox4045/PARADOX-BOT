@@ -24,11 +24,17 @@ class CapabilityAuditTests(unittest.TestCase):
         self.assertFalse(rows["slow_mode"]["api_supported"])
         self.assertFalse(rows["slow_mode"]["executor_present"])
 
-    def test_planner_actions_are_not_assumed_to_be_general_tools(self):
+    def test_existing_admin_actions_are_registered_as_approval_gated_tools(self):
         rows = {row["id"]: row for row in build_static_capability_registry()}
-        self.assertTrue(rows["mute"]["executor_present"])
-        self.assertTrue(rows["mute"]["planner_wired"])
-        self.assertFalse(rows["mute"]["tool_wired"])
+        expected = {"mute", "unmute", "ban", "delete_last", "emergency_on", "emergency_off"}
+        for action in expected:
+            self.assertTrue(rows[action]["executor_present"])
+            self.assertTrue(rows[action]["planner_wired"])
+            self.assertTrue(rows[action]["tool_wired"])
+            self.assertTrue(rows[action]["approval_required"])
+            self.assertEqual(rows[action]["tool_name"], f"group.admin.{action}")
+        self.assertFalse(rows["set_chat_permissions"]["tool_wired"])
+        self.assertFalse(rows["slow_mode"]["tool_wired"])
 
     def test_internal_emergency_actions_do_not_claim_telegram_api_support(self):
         rows = {row["id"]: row for row in build_static_capability_registry()}
@@ -68,7 +74,7 @@ class CapabilityAuditTests(unittest.TestCase):
         )
         self.assertTrue(status["executable_now"])
 
-    
+
 class LiveCapabilityAuditTests(unittest.IsolatedAsyncioTestCase):
     async def test_live_report_only_reads_membership(self):
         class FakeBot:
