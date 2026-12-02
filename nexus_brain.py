@@ -126,3 +126,9 @@ def build_admin_intent_prompt(context_lines, reply_line: str, request_text: str)
         "سياق المجموعة:\n" + ("\n".join(context_lines) or "لا يوجد سياق محفوظ")
         + reply_line + "\nطلب المالك: " + str(request_text)[:700]
     )
+
+
+
+def admin_capability_specs() -> dict:
+    """Return a defensive copy of the canonical NEXUS admin capability registry."""
+    return {name: {**spec, "examples": list(spec["examples"])} for name, spec in _ADMIN_CAPABILITIES.items()}
