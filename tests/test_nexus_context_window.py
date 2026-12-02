@@ -23,7 +23,9 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
         window = build_group_context_window(history, current, max_items=1, max_reply_depth=4)
         texts = [item["text"] for item in window]
         self.assertIn("الرسالة الأصلية", texts)
-        self.assertNotIn("رد على الأصل", texts)
+        self.assertIn("رد على الأصل", texts)
+        direct = next(item for item in window if item.get("relation") == "direct_reply")
+        self.assertEqual(direct["text"], "رد على الأصل")
         self.assertIn("رسالة أحدث", texts)
 
     def test_missing_direct_reply_is_included_without_inventing_ancestry(self):
