@@ -1,7 +1,9 @@
 import unittest
 from types import SimpleNamespace
 
-from nexus_references import build_reply_reference, format_reply_reference_for_prompt
+from nexus_references import (
+    build_reply_reference, format_reply_reference_for_prompt, resolve_reply_target,
+)
 
 
 class NexusReplyReferenceTests(unittest.TestCase):
@@ -31,6 +33,46 @@ class NexusReplyReferenceTests(unittest.TestCase):
         self.assertIn("مرحبا", prompt)
         self.assertNotIn("12345", prompt)
         self.assertNotIn("71", prompt)
+
+    def test_reply_target_marker_resolves_to_trusted_sender(self):
+        reference = {
+            "sender_id": 12345, "sender_name": "سالم",
+            "sender_is_bot": False,
+        }
+        self.assertEqual(
+            resolve_reply_target(reference, "reply_target", requester_id=999),
+            (12345, "سالم"),
+        )
+
+    def test_explicit_different_name_never_falls_back_to_reply_sender(self):
+        reference = {
+            "sender_id": 12345, "sender_name": "سالم",
+            "sender_is_bot": False,
+        }
+        self.assertIsNone(
+            resolve_reply_target(reference, "حيدر", requester_id=999)
+        )
+
+    def test_exact_replied_sender_name_can_resolve(self):
+        reference = {
+            "sender_id": 12345, "sender_name": "سالم علي",
+            "sender_is_bot": False,
+        }
+        self.assertEqual(
+            resolve_reply_target(reference, "سالم علي", requester_id=999),
+            (12345, "سالم علي"),
+        )
+
+    def test_bot_and_requester_cannot_be_reply_targets(self):
+        reference = {
+            "sender_id": 12345, "sender_name": "سالم",
+            "sender_is_bot": True,
+        }
+        self.assertIsNone(resolve_reply_target(reference, "reply_target"))
+        reference["sender_is_bot"] = False
+        self.assertIsNone(
+            resolve_reply_target(reference, "reply_target", requester_id=12345)
+        )
 
     def test_missing_sender_is_not_invented(self):
         message = SimpleNamespace(reply_to_message=SimpleNamespace(
