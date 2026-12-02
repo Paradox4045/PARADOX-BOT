@@ -133,6 +133,14 @@ _CAPABILITIES: dict[str, CapabilitySpec] = {
         False, None, False, False, (), True, True, False,
         "nexus_tools.group.music.status",
     ),
+    "group.protection.status": CapabilitySpec(
+        "group.protection.status",
+        "قراءة حالة الحماية وإعدادات مكافحة الإغراق والروابط والكلمات المسيئة ومراقبة البوتات وهجمات الانضمام.",
+        "read_only", "read_group_protection_settings", "read_only",
+        {}, ("الحماية شغالة؟", "السبام والروابط مفعلة؟"),
+        False, None, False, False, (), True, True, False,
+        "nexus_tools.group.protection.status",
+    ),
 }
 
 

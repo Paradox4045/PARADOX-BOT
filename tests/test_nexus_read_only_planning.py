@@ -31,9 +31,15 @@ def read_response(capability_id="group.music.status", speech_act="question",
 
 
 class NexusReadOnlyPlanningTests(unittest.TestCase):
-    def test_read_only_capability_is_in_planner_registry(self):
+    def test_read_only_capabilities_are_in_planner_registry(self):
         ids = {item.capability_id for item in planner_capabilities(category="read_only")}
         self.assertIn("group.music.status", ids)
+        self.assertIn("group.protection.status", ids)
+
+    def test_protection_status_is_included_in_read_only_prompt(self):
+        prompt = build_read_only_intent_prompt("", "", "الحماية شغالة؟")
+        self.assertIn("group.protection.status", prompt)
+        self.assertNotIn('"capability_id": "ban"', prompt)
 
     def test_prompt_contains_only_read_only_capabilities(self):
         prompt = build_read_only_intent_prompt("", "", "هل الأغاني شغالة؟")
@@ -85,6 +91,16 @@ class NexusReadOnlyPlanningTests(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result.tool, "group.music.status")
         self.assertIn("متوقف", result.reply)
+
+    def test_protection_status_dispatch_reads_real_group_flags(self):
+        result = dispatch_read_only_tool_by_id(
+            "group.protection.status", group_id=-100123,
+            group_settings={"protection_enabled": True, "locks": {"spam": False}},
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(result.tool, "group.protection.status")
+        self.assertIn("منع الإغراق والتكرار", result.reply)
+        self.assertIn("🔴 متوقف", result.reply)
 
     def test_admin_capability_cannot_be_dispatched_as_read_only(self):
         result = dispatch_read_only_tool_by_id(

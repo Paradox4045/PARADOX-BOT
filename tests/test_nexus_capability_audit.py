@@ -15,6 +15,8 @@ class CapabilityAuditTests(unittest.TestCase):
         self.assertEqual(rows["mute"]["required_rights"], ["can_restrict_members"])
         self.assertTrue(rows["group.music.status"]["tool_wired"])
         self.assertTrue(rows["group.music.status"]["planner_wired"])
+        self.assertTrue(rows["group.protection.status"]["tool_wired"])
+        self.assertTrue(rows["group.protection.status"]["planner_wired"])
 
     def test_registry_distinguishes_api_from_implementation(self):
         rows = {row["id"]: row for row in build_static_capability_registry()}
