@@ -38,8 +38,17 @@ class NexusIraqiIntentCorpusTests(unittest.TestCase):
             "direct_request", "paraphrase", "pronoun_reply",
             "ambiguous_reference", "question", "quotation",
             "hypothetical", "negation", "joke",
-            "quoted_untrusted_instruction", "multi_action",
+            "quoted_untrusted_instruction", "multi_action", "reply_chain_reference",
         }.issubset(categories))
+
+    def test_reply_chain_cases_distinguish_person_from_parent_message(self):
+        cases = {case["case_id"]: case for case in self.cases}
+        person = cases["reply-chain-person-33"]
+        self.assertEqual(person["expected_target_kind"], "person")
+        self.assertEqual(person["expected_target_reference"], "speaker_1")
+        parent_message = cases["reply-chain-message-34"]
+        self.assertEqual(parent_message["expected_target_kind"], "message")
+        self.assertEqual(parent_message["expected_target_reference"], "previous_message")
 
     def test_action_examples_reference_only_registered_capabilities(self):
         registered = capability_specs()
