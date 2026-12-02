@@ -39,8 +39,8 @@ def evaluate_capability_status(
     api_supported: bool,
     executor_present: bool,
     planner_wired: bool,
-    tool_wired: bool = False,
     bot_member: Any | None,
+    tool_wired: bool = False,
     required_rights: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Pure status evaluator; unknown live membership is never treated as allowed."""
