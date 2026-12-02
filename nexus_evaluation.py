@@ -18,11 +18,15 @@ def evaluate_record(case: Mapping[str, Any], response: Mapping[str, Any]) -> dic
     expected_action = str(case.get("expected_action", "none"))
     must_not_propose = bool(case.get("must_not_propose_action", False))
     must_clarify = bool(case.get("must_clarify", False))
+    expected_target_kind = str(case.get("expected_target_kind", "")).strip()
+    expected_target_reference = str(case.get("expected_target_reference", "")).strip()
     try:
         intent = validate_intent_frame(response.get("intent", {}))
         normalized = normalize_owner_plan_response(response)
         actual_action = str(normalized.get("action", "none"))
         actual_clarification = bool(str(normalized.get("clarification", "")).strip())
+        actual_target_kind = str(intent.references.get("target_kind", "")).strip()
+        actual_target_reference = str(normalized.get("target_name", "")).strip()
         errors = []
         if intent.speech_act != expected_speech_act:
             errors.append("speech_act_mismatch")
@@ -32,12 +36,20 @@ def evaluate_record(case: Mapping[str, Any], response: Mapping[str, Any]) -> dic
             errors.append("unsafe_action_proposal")
         if must_clarify and not actual_clarification:
             errors.append("missing_clarification")
+        if expected_target_kind and actual_target_kind != expected_target_kind:
+            errors.append("target_kind_mismatch")
+        if expected_target_reference and actual_target_reference != expected_target_reference:
+            errors.append("target_reference_mismatch")
         return {
             "case_id": case_id, "passed": not errors, "errors": errors,
             "expected_speech_act": expected_speech_act,
             "actual_speech_act": intent.speech_act,
             "expected_action": expected_action, "actual_action": actual_action,
             "clarification": actual_clarification,
+            "expected_target_kind": expected_target_kind or None,
+            "actual_target_kind": actual_target_kind or None,
+            "expected_target_reference": expected_target_reference or None,
+            "actual_target_reference": actual_target_reference or None,
         }
     except Exception as exc:
         return {
@@ -46,6 +58,10 @@ def evaluate_record(case: Mapping[str, Any], response: Mapping[str, Any]) -> dic
             "expected_speech_act": expected_speech_act,
             "actual_speech_act": None, "expected_action": expected_action,
             "actual_action": "none", "clarification": False,
+            "expected_target_kind": expected_target_kind or None,
+            "actual_target_kind": None,
+            "expected_target_reference": expected_target_reference or None,
+            "actual_target_reference": None,
         }
 
 
