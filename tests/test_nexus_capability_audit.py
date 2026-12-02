@@ -19,8 +19,13 @@ class CapabilityAuditTests(unittest.TestCase):
     def test_registry_distinguishes_api_from_implementation(self):
         rows = {row["id"]: row for row in build_static_capability_registry()}
         self.assertTrue(rows["set_chat_permissions"]["api_supported"])
-        self.assertFalse(rows["set_chat_permissions"]["executor_present"])
-        self.assertFalse(rows["set_chat_permissions"]["planner_wired"])
+        self.assertTrue(rows["set_chat_permissions"]["executor_present"])
+        self.assertTrue(rows["set_chat_permissions"]["planner_wired"])
+        self.assertTrue(rows["set_chat_permissions"]["tool_wired"])
+        self.assertEqual(
+            rows["set_chat_permissions"]["required_rights"],
+            ["can_restrict_members"],
+        )
         self.assertFalse(rows["slow_mode"]["api_supported"])
         self.assertFalse(rows["slow_mode"]["executor_present"])
 
