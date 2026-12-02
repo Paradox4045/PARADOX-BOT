@@ -8715,7 +8715,9 @@ async def nexus_owner_command_brain(update, context):
             return False
         await message.reply_text(tool_result.reply)
         return True
-    intent = routed.get("result", {})
+    # Preserve compatibility with existing test doubles and legacy internal callers;
+    # production unified responses always carry an explicit kind envelope.
+    intent = routed.get("result", routed) if "kind" in routed else routed
     if not isinstance(intent, dict):
         return False
     if intent.get("action") == "none":
