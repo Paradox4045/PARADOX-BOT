@@ -37,6 +37,7 @@ from nexus_permissions import (
     describe_chat_permission_changes,
 )
 from nexus_capability_audit import build_live_capability_report
+from nexus_references import build_reply_reference, format_reply_reference_for_prompt
 
 from telegram import (
     Update, ChatPermissions, InlineKeyboardButton,
@@ -8498,23 +8499,14 @@ async def _nexus_owner_ai_plan(
     for item in history[-18:] if isinstance(history, list) else []:
         if isinstance(item, dict) and item.get("text"):
             lines.append(
-                f"{str(item.get('name', 'عضو'))[:60]} "
-                f"(user_id={str(item.get('user_id', ''))[:24]}): "
+                f"{str(item.get('name', 'عضو'))[:60]}: "
                 f"{str(item.get('text', ''))[:260]}"
             )
-    reply = message.reply_to_message
-    reply_line = ""
+    reply_reference = build_reply_reference(message)
+    reply_line = format_reply_reference_for_prompt(reply_reference)
     if read_only or (unified and not include_admin):
         # Read-only cognition needs no group history; avoid sending unrelated member data.
         lines = []
-        if reply:
-            reply_line = f"رسالة سابقة ذات صلة: {str(reply.text or reply.caption or '')[:300]}"
-    elif reply:
-        reply_user = reply.from_user
-        reply_line = (
-            f"المالك رد على رسالة {reply_user.full_name if reply_user else 'مجهول'}: "
-            f"{str(reply.text or reply.caption or '')[:300]}"
-        )
     if unified:
         prompt = build_unified_intent_prompt(
             context="\n".join(lines),
@@ -8731,21 +8723,36 @@ async def nexus_owner_command_brain(update, context):
     target_id = None
     target_name = ""
     if action in ("mute", "unmute", "ban"):
-        if message.reply_to_message and message.reply_to_message.from_user:
-            target_user = message.reply_to_message.from_user
-            if target_user.is_bot or target_user.id == user.id:
-                await message.reply_text("ما أگدر أطبق هذا الإجراء على هذا الحساب.")
-                return True
-            target_id, target_name = target_user.id, target_user.full_name
-        elif intent.get("target_name"):
-            resolved = _nexus_owner_resolve_target(chat.id, intent["target_name"])
+        requested_target = str(intent.get("target_name", "")).strip()
+        reply_sender_id = reply_reference.get("sender_id")
+        reply_sender_name = str(reply_reference.get("sender_name") or "")
+        reply_target_matches = bool(
+            reply_sender_id and reply_sender_name and requested_target
+            and requested_target != "reply_target"
+            and (
+                normalize_game_text(requested_target) == normalize_game_text(reply_sender_name)
+                or normalize_game_text(requested_target) in normalize_game_text(reply_sender_name)
+                or normalize_game_text(reply_sender_name) in normalize_game_text(requested_target)
+            )
+        )
+        if requested_target == "reply_target":
+            if reply_sender_id and not reply_reference.get("sender_is_bot"):
+                target_id, target_name = int(reply_sender_id), reply_sender_name
+        elif reply_target_matches:
+            target_id, target_name = int(reply_sender_id), reply_sender_name
+        elif requested_target:
+            # An explicit name takes precedence over an unrelated replied-to message.
+            resolved = _nexus_owner_resolve_target(chat.id, requested_target)
             if resolved:
                 target_id, target_name = resolved
         if not target_id:
             await message.reply_text(
                 intent.get("clarification")
-                or "حتى أحدد الشخص الصحيح، رد على رسالته أو وضّح اسمه بشكل يميّزه."
+                or "حتى أحدد الشخص الصحيح، رد على رسالته إذا تقصده، أو اذكر اسمه بشكل يميّزه. ما راح أخمّن من رسالة ثانية."
             )
+            return True
+        if target_id == user.id:
+            await message.reply_text("ما أگدر أطبق هذا الإجراء على حسابك.")
             return True
         try:
             member = await context.bot.get_chat_member(chat.id, target_id)
