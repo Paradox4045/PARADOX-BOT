@@ -70,6 +70,19 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
         self.assertEqual(resolve_contextual_target(window, "speaker_1"), (100, "سالم"))
         self.assertEqual(resolve_contextual_target(window, "speaker_2"), (200, "حيدر"))
 
+    def test_speaker_aliases_support_all_participants_in_extended_reply_window(self):
+        history = [
+            {"message_id": i, "user_id": str(1000 + i), "name": f"عضو{i}", "text": f"رسالة{i}"}
+            for i in range(1, 10)
+        ]
+        window = build_group_context_window(
+            history, SimpleNamespace(reply_to_message=None),
+            max_items=12, include_identity=True,
+        )
+        self.assertEqual(window[-1]["speaker_ref"], "speaker_9")
+        self.assertEqual(resolve_contextual_target(window, "speaker_9"), (1009, "عضو9"))
+        self.assertIn("[speaker_9]", format_group_context_window(window))
+
     def test_unknown_and_self_speakers_cannot_be_resolved(self):
         window = build_group_context_window(
             [{"message_id": 1, "name": "مجهول", "text": "بدون هوية"}],
