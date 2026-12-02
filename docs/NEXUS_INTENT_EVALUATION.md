@@ -11,6 +11,7 @@
 - Non-action messages remaining non-actions, even if a response contains a hallucinated plan.
 - Fail-closed handling for unknown capabilities, multi-capability plans, malformed responses, and attempts to downgrade approval.
 - Bot-authored replies remain contextual dialogue only; they never receive a member alias or become a person target.
+- Recency-based member targets fail closed when the latest context entry is a bot or lacks a trusted member identity.
 
 ## Run
 
