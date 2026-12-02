@@ -37,6 +37,7 @@ from nexus_permissions import (
     describe_chat_permission_changes,
 )
 from nexus_capability_audit import build_live_capability_report
+from force_subscription import is_channel_member
 from nexus_references import (
     build_reply_reference, build_forward_origin_context,
     format_reply_reference_for_prompt, resolve_reply_target,
@@ -1458,8 +1459,14 @@ async def force_subscription_ok(user_id, context):
         return True
     try:
         member = await context.bot.get_chat_member(channel, user_id)
-        return member.status in ("creator", "administrator", "member")
+        return is_channel_member(member)
     except TelegramError:
+        # Keep the user-facing gate closed, but retain the real API failure
+        # in logs so an invalid channel / missing bot access is diagnosable.
+        logger.exception(
+            "Forced-subscription membership check failed for configured channel %r",
+            channel,
+        )
         return False
 
 
@@ -2392,14 +2399,13 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if action == "check_subscription":
         if is_bot_owner(user.id) or await force_subscription_ok(user.id, context):
             await query.answer("تم التحقق بنجاح ✅")
-            if private_start_seen(user.id):
-                await query.edit_message_text(
-                    "🔥 PARADOX 404 — NEXUS\n\nاختار القسم:",
-                    reply_markup=main_menu(user.id),
-                )
-            else:
-                await query.edit_message_text(private_start_welcome_text())
-                mark_private_start_seen(user.id)
+            # Completing the gate must grant access immediately, including
+            # users whose first /start was stopped by the subscription gate.
+            mark_private_start_seen(user.id)
+            await query.edit_message_text(
+                "🔥 PARADOX 404 — NEXUS\n\nاختار القسم:",
+                reply_markup=main_menu(user.id),
+            )
         else:
             await query.answer(
                 "اشترك بالقناة أولاً ثم أعد المحاولة.",
