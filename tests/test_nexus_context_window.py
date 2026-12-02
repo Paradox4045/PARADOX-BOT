@@ -1,7 +1,9 @@
 import unittest
 from types import SimpleNamespace
 
-from nexus_references import build_group_context_window, format_group_context_window
+from nexus_references import (
+    build_group_context_window, format_group_context_window, resolve_contextual_target,
+)
 
 
 class NexusThreadedContextWindowTests(unittest.TestCase):
@@ -52,6 +54,43 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
         self.assertIn("سالم: هذا الكلام", rendered)
         self.assertNotIn("77", rendered)
         self.assertNotIn("55", rendered)
+
+    def test_speaker_aliases_follow_first_distinct_appearance_and_resolve_repeated_speaker(self):
+        history = [
+            {"message_id": 1, "user_id": "100", "name": "سالم", "text": "الأول"},
+            {"message_id": 2, "user_id": "200", "name": "حيدر", "text": "الثاني"},
+            {"message_id": 3, "user_id": "100", "name": "سالم", "text": "رجع الأول"},
+        ]
+        window = build_group_context_window(
+            history, SimpleNamespace(reply_to_message=None),
+            max_items=8, include_identity=True,
+        )
+        self.assertEqual([item["speaker_ref"] for item in window],
+                         ["speaker_1", "speaker_2", "speaker_1"])
+        self.assertEqual(resolve_contextual_target(window, "speaker_1"), (100, "سالم"))
+        self.assertEqual(resolve_contextual_target(window, "speaker_2"), (200, "حيدر"))
+
+    def test_unknown_and_self_speakers_cannot_be_resolved(self):
+        window = build_group_context_window(
+            [{"message_id": 1, "name": "مجهول", "text": "بدون هوية"}],
+            SimpleNamespace(reply_to_message=None), include_identity=True,
+        )
+        self.assertIsNone(resolve_contextual_target(window, "speaker_1"))
+        history = [{"message_id": 1, "user_id": "100", "name": "أنا", "text": "كلام"}]
+        window = build_group_context_window(
+            history, SimpleNamespace(reply_to_message=None), include_identity=True,
+        )
+        self.assertIsNone(resolve_contextual_target(window, "speaker_1", requester_id=100))
+
+    def test_aliases_are_rendered_without_telegram_ids(self):
+        window = build_group_context_window(
+            [{"message_id": 1, "user_id": "987654", "name": "سالم", "text": "مرحبا"}],
+            SimpleNamespace(reply_to_message=None), include_identity=True,
+        )
+        rendered = format_group_context_window(window)
+        self.assertIn("[speaker_1]", rendered)
+        self.assertNotIn("987654", rendered)
+        self.assertNotIn("message_id", rendered)
 
     def test_reply_cycles_terminate_safely(self):
         history = [
