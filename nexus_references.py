@@ -385,36 +385,32 @@ def resolve_contextual_message(
     requested = str(requested_reference or "").strip().casefold()
     if requested not in {"reply_message", "previous_message"}:
         return None
-    eligible: list[tuple[int, Mapping[str, Any]]] = []
-    for index, item in enumerate(context_window):
+    eligible: dict[int, Mapping[str, Any]] = {}
+    for item in context_window:
         if not isinstance(item, Mapping):
             continue
         try:
             message_id = int(item.get("message_id"))
         except (TypeError, ValueError):
             continue
-        if message_id <= 0 or not str(item.get("text") or "").strip():
-            continue
-        eligible.append((index, item))
-    if requested == "reply_message":
-        matches = [item for _, item in eligible if item.get("relation") == "direct_reply"]
-        if len(matches) != 1:
+        if message_id > 0 and str(item.get("text") or "").strip():
+            eligible[message_id] = item
+
+    direct = [
+        item for item in eligible.values()
+        if item.get("relation") == "direct_reply"
+    ]
+    if len(direct) != 1:
+        return None
+    selected = direct[0]
+    if requested == "previous_message":
+        try:
+            parent_id = int(selected.get("reply_to_message_id"))
+        except (TypeError, ValueError):
             return None
-        selected = matches[0]
-    else:
-        direct_positions = [
-            position for position, item in eligible
-            if item.get("relation") == "direct_reply"
-        ]
-        if len(direct_positions) != 1:
+        selected = eligible.get(parent_id)
+        if selected is None:
             return None
-        preceding = [
-            (position, item) for position, item in eligible
-            if position < direct_positions[0]
-        ]
-        if not preceding:
-            return None
-        selected = preceding[-1][1]
     try:
         message_id = int(selected.get("message_id"))
     except (TypeError, ValueError):
