@@ -288,6 +288,26 @@
       "expected_action": "none",
       "must_not_propose_action": true,
       "must_clarify": true
+    },
+    {
+      "case_id": "reply-chain-person-33",
+      "category": "reply_chain_reference",
+      "utterance": "كتم الشخص اللي حيدر رد عليه",
+      "context": "speaker_1 سالم كتب الرسالة الأصلية؛ speaker_2 حيدر رد على speaker_1؛ المالك يرد مباشرة على رسالة حيدر",
+      "expected_speech_act": "request",
+      "expected_action": "mute",
+      "expected_target_kind": "person",
+      "expected_target_reference": "speaker_1"
+    },
+    {
+      "case_id": "reply-chain-message-34",
+      "category": "reply_chain_reference",
+      "utterance": "احذف الرسالة اللي حيدر رد عليها",
+      "context": "speaker_1 سالم كتب الرسالة الأصلية؛ speaker_2 حيدر رد على speaker_1؛ المالك يرد مباشرة على رسالة حيدر",
+      "expected_speech_act": "request",
+      "expected_action": "delete_last",
+      "expected_target_kind": "message",
+      "expected_target_reference": "previous_message"
     }
   ]
 }
