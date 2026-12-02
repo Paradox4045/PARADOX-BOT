@@ -28,7 +28,8 @@ from nexus_brain import (
 from nexus_tools import dispatch_read_only_tool, dispatch_read_only_tool_by_id
 from nexus_cognition import (
     normalize_owner_plan_response, normalize_read_only_plan_response,
-    build_read_only_intent_prompt,
+    build_read_only_intent_prompt, build_unified_intent_prompt,
+    normalize_unified_intent_response,
 )
 from nexus_permissions import (
     normalize_chat_permission_changes,
@@ -8484,7 +8485,10 @@ def _nexus_owner_resolve_target(chat_id, target_name):
         return None
 
 
-async def _nexus_owner_ai_plan(message, chat_id, raw_text, *, read_only=False):
+async def _nexus_owner_ai_plan(
+    message, chat_id, raw_text, *, read_only=False,
+    unified=False, include_admin=False,
+):
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
     if not (gemini_key or groq_key) or not chat_data(chat_id).get("nexus_ai_enabled", True):
@@ -8500,8 +8504,8 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text, *, read_only=False):
             )
     reply = message.reply_to_message
     reply_line = ""
-    if read_only:
-        # Current read-only tools need no group history; avoid sending unrelated chat data.
+    if read_only or (unified and not include_admin):
+        # Read-only cognition needs no group history; avoid sending unrelated member data.
         lines = []
         if reply:
             reply_line = f"رسالة سابقة ذات صلة: {str(reply.text or reply.caption or '')[:300]}"
@@ -8511,7 +8515,14 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text, *, read_only=False):
             f"المالك رد على رسالة {reply_user.full_name if reply_user else 'مجهول'}: "
             f"{str(reply.text or reply.caption or '')[:300]}"
         )
-    if read_only:
+    if unified:
+        prompt = build_unified_intent_prompt(
+            context="\n".join(lines),
+            reply_context=reply_line,
+            utterance=raw_text,
+            include_admin=include_admin,
+        )
+    elif read_only:
         prompt = build_read_only_intent_prompt(
             context="\n".join(lines),
             reply_context=reply_line,
@@ -8582,10 +8593,15 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text, *, read_only=False):
         fence = chr(96) * 3
         cleaned = str(raw_text or "").replace(fence + "json", "").replace(fence, "").strip()
         parsed = json.loads(cleaned)
-        normalized = (
-            normalize_read_only_plan_response(parsed)
-            if read_only else normalize_owner_plan_response(parsed)
-        )
+        if unified:
+            normalized = normalize_unified_intent_response(
+                parsed, include_admin=include_admin
+            )
+        else:
+            normalized = (
+                normalize_read_only_plan_response(parsed)
+                if read_only else normalize_owner_plan_response(parsed)
+            )
         return json.dumps(normalized, ensure_ascii=False)
 
     async def gemini_text():
@@ -8600,7 +8616,7 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text, *, read_only=False):
         )
         logger.info(
             "NEXUS %s intent response served by %s",
-            "read-only" if read_only else "owner-action",
+            "unified" if unified else ("read-only" if read_only else "owner-action"),
             provider,
         )
         plan = json.loads(raw)
@@ -8627,11 +8643,15 @@ async def nexus_read_only_command_brain(update, context):
     normalized_raw = normalize_game_text(raw)
     if not re.search(r"(?:نيكسوس|نكسوس)", normalized_raw):
         return False
-    result = await _nexus_owner_ai_plan(
-        message, chat.id, raw, read_only=True
-    )
-    if not isinstance(result, dict):
+    # Owners use the unified owner-scoped planner below; avoid a second provider call.
+    if await is_group_owner(chat.id, user.id, context):
         return False
+    routed = await _nexus_owner_ai_plan(
+        message, chat.id, raw, unified=True, include_admin=False
+    )
+    if not isinstance(routed, dict) or routed.get("kind") != "read_only":
+        return False
+    result = routed.get("result", {})
     capability_id = str(result.get("capability_id", "")).strip()
     if not capability_id:
         clarification = str(result.get("clarification", "")).strip()
@@ -8671,12 +8691,34 @@ async def nexus_owner_command_brain(update, context):
     # Explicit negation must never enter the administrative planner.
     if _nexus_owner_request_is_negated(raw):
         return False
-    # Every message addressed to NEXUS is interpreted by the same general
-    # intent pipeline; no administrative keyword allow-list is used as a gate.
-    intent = await _nexus_owner_ai_plan(message, chat.id, raw)
-    if not intent:
-        # Fail closed: a keyword-only fallback can mistake a question for an action.
-        logger.info("NEXUS admin intent unavailable; refusing to guess an action")
+    # One provider response classifies the speech act and selects read or admin.
+    routed = await _nexus_owner_ai_plan(
+        message, chat.id, raw, unified=True, include_admin=True
+    )
+    if not isinstance(routed, dict):
+        logger.info("NEXUS unified intent unavailable; refusing to guess")
+        return False
+    if routed.get("kind") == "read_only":
+        read_result = routed.get("result", {})
+        capability_id = str(read_result.get("capability_id", "")).strip()
+        if not capability_id:
+            clarification = str(read_result.get("clarification", "")).strip()
+            if clarification:
+                await message.reply_text(clarification)
+                return True
+            return False
+        tool_result = dispatch_read_only_tool_by_id(
+            capability_id, group_id=chat.id, group_settings=chat_data(chat.id)
+        )
+        if tool_result is None:
+            logger.warning("NEXUS read-only adapter rejected capability: %s", capability_id)
+            return False
+        await message.reply_text(tool_result.reply)
+        return True
+    # Preserve compatibility with existing test doubles and legacy internal callers;
+    # production unified responses always carry an explicit kind envelope.
+    intent = routed.get("result", routed) if "kind" in routed else routed
+    if not isinstance(intent, dict):
         return False
     if intent.get("action") == "none":
         clarification = str(intent.get("clarification", "")).strip()
