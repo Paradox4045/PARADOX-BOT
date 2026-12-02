@@ -295,6 +295,71 @@ def validate_action_plan(value: Mapping[str, Any]) -> ActionPlan:
 
 
 
+
+def normalize_owner_plan_response(value: Mapping[str, Any]) -> dict[str, Any]:
+    """Convert a model proposal into the legacy approval payload after strict validation."""
+    if not isinstance(value, Mapping):
+        raise ValueError("Owner cognition response must be an object")
+    frame = validate_intent_frame(value.get("intent", {}))
+    clarification = str(value.get("clarification", "")).strip()[:300]
+    empty_result = {
+        "action": "none", "clarification": "", "target_name": "",
+        "duration": 3600, "permission_changes": {},
+    }
+    if not frame.is_action_request:
+        return empty_result
+    if frame.confidence < 0.55 or frame.uncertainty:
+        empty_result["clarification"] = (
+            clarification or "مو متأكد من المقصود بالكامل؛ وضّحلي شنو النتيجة اللي تريدها."
+        )
+        return empty_result
+
+    raw_plan = value.get("plan")
+    if not isinstance(raw_plan, Mapping):
+        raise ValueError("Owner cognition plan is missing")
+    raw_steps = raw_plan.get("steps")
+    if not isinstance(raw_steps, (list, tuple)) or not raw_steps:
+        empty_result["clarification"] = (
+            clarification or "فهمت أن عندك طلب، بس ما قدرت أحدد الإجراء المطلوب بدقة."
+        )
+        return empty_result
+    if len(raw_steps) != 1:
+        empty_result["clarification"] = (
+            clarification or "طلبك يحتوي أكثر من إجراء مستقل. خلّينا نحدد الإجراء الأول حتى ما أنفذ جزءاً وأترك جزءاً."
+        )
+        return empty_result
+
+    plan = validate_action_plan(raw_plan)
+    if plan.unresolved:
+        empty_result["clarification"] = (
+            clarification or "باقي تفصيل واحد مو واضح: " + "، ".join(plan.unresolved[:3])
+        )
+        return empty_result
+
+    step = plan.steps[0]
+    arguments = dict(step.arguments)
+    target_name = str(arguments.get("target", "")).strip()[:100]
+    if step.capability_id == "delete_last" and target_name == "reply_target":
+        target_name = ""
+    duration = int(arguments.get("duration_seconds", 3600))
+    if step.capability_id == "mute" and not 60 <= duration <= 30 * 86400:
+        raise ValueError("Owner intent response contains an invalid mute duration")
+    permission_changes = {}
+    if step.capability_id == "set_chat_permissions":
+        from nexus_permissions import normalize_chat_permission_changes
+        permission_changes = normalize_chat_permission_changes(
+            arguments.get("permissions")
+        )
+    return {
+        "action": step.capability_id,
+        "target_name": target_name,
+        "duration": duration,
+        "clarification": clarification,
+        "permission_changes": permission_changes,
+        "summary": plan.summary[:300],
+    }
+
+
 def build_owner_action_prompt(context: str, reply_context: str, utterance: str) -> str:
     """Build one general intent-and-plan request from the live capability registry."""
     manifest = [
