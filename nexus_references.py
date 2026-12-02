@@ -132,7 +132,7 @@ def build_group_context_window(
                 "text": str(getattr(reply, "text", None) or getattr(reply, "caption", None) or "")[:300],
             })
         else:
-            selected.add(first_index)
+            # The immediate reply is already supplied separately as reply_context.
             visited = {parent_id}
             ancestor_id = records[first_index].get("reply_to_message_id")
             for _ in range(max(0, int(max_reply_depth) - 1)):
