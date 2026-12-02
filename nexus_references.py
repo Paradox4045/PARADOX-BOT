@@ -83,7 +83,8 @@ def build_group_context_window(
     *,
     max_items: int = 8,
     max_reply_depth: int = 4,
-) -> list[dict[str, str]]:
+    include_identity: bool = False,
+) -> list[dict[str, Any]]:
     """Build a compact chronological window and follow trusted reply ancestry.
 
     Telegram message IDs are used only locally to join records. They are not
@@ -109,6 +110,7 @@ def build_group_context_window(
             "text": str(item.get("text") or "")[:300],
             "message_id": message_id,
             "reply_to_message_id": parent_id,
+            "user_id": str(item.get("user_id") or ""),
         }
         records.append(record)
         if message_id is not None:
@@ -130,6 +132,7 @@ def build_group_context_window(
             synthetic.append({
                 "name": str(getattr(sender, "full_name", "") or "عضو")[:60],
                 "text": str(getattr(reply, "text", None) or getattr(reply, "caption", None) or "")[:300],
+                "user_id": str(getattr(sender, "id", "") or ""),
             })
         else:
             # The immediate reply is already supplied separately as reply_context.
@@ -146,10 +149,35 @@ def build_group_context_window(
                 ancestor_id = records[ancestor_index].get("reply_to_message_id")
 
     ordered = synthetic + [records[index] for index in sorted(selected)]
-    return [
-        {"name": item["name"], "text": item["text"]}
-        for item in ordered if item.get("text")
-    ]
+    if not include_identity:
+        return [
+            {"name": item["name"], "text": item["text"]}
+            for item in ordered if item.get("text")
+        ]
+
+    # Assign stable, local aliases by first appearance in this bounded window.
+    # The aliases are safe to show the model; Telegram IDs remain local.
+    aliases: dict[int, str] = {}
+    output: list[dict[str, Any]] = []
+    for item in ordered:
+        if not item.get("text"):
+            continue
+        try:
+            sender_id = int(item.get("user_id"))
+            if sender_id <= 0:
+                sender_id = None
+        except (TypeError, ValueError):
+            sender_id = None
+        alias = ""
+        if sender_id is not None:
+            if sender_id not in aliases:
+                aliases[sender_id] = f"speaker_{len(aliases) + 1}"
+            alias = aliases[sender_id]
+        output.append({
+            "name": item["name"], "text": item["text"],
+            "speaker_ref": alias, "user_id": sender_id,
+        })
+    return output
 
 
 def format_group_context_window(records: list[Mapping[str, Any]]) -> str:
@@ -164,3 +192,34 @@ def format_group_context_window(records: list[Mapping[str, Any]]) -> str:
         text = str(item.get("text") or "")[:300]
         lines.append(f"{name}: {text}")
     return "\n".join(lines)
+
+
+
+def resolve_contextual_target(
+    context_window: list[Mapping[str, Any]],
+    requested_target: str,
+    *,
+    requester_id: int | None = None,
+) -> tuple[int, str] | None:
+    """Resolve only a generated speaker alias against locally trusted Telegram IDs."""
+    requested = str(requested_target or "").strip().casefold()
+    if not re.fullmatch(r"speaker_[1-8]", requested):
+        return None
+    matches = [
+        item for item in context_window
+        if isinstance(item, Mapping)
+        and str(item.get("speaker_ref") or "").casefold() == requested
+    ]
+    if len(matches) != 1:
+        return None
+    item = matches[0]
+    try:
+        sender_id = int(item.get("user_id"))
+    except (TypeError, ValueError):
+        return None
+    name = str(item.get("name") or "").strip()
+    if sender_id <= 0 or not name or (
+        requester_id is not None and sender_id == int(requester_id)
+    ):
+        return None
+    return sender_id, name
