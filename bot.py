@@ -9883,14 +9883,15 @@ async def nexus_capabilities(update, context):
         rights_text = "غير مطلوبة" if not item["required_rights"] else (
             "متاحة" if rights_ok is True else "ناقصة" if rights_ok is False else "غير معروفة"
         )
-        wiring = "مربوطة" if status["planner_wired"] else "غير مربوطة"
+        planner_wiring = "مربوط" if status["planner_wired"] else "غير مربوط"
+        tool_wiring = "مربوطة" if status.get("tool_wired") else "غير مربوطة"
         executor = "موجود" if status["executor_present"] else "غير موجود"
         api = "مدعوم" if status["api_supported"] else (
             "غير مطلوب" if item.get("api_required") is False else "غير مدعوم"
         )
         lines.append(
             f"• {item['id']}: API {api} | المنفّذ {executor} | "
-            f"ربط NEXUS {wiring} | صلاحيات البوت {rights_text}"
+            f"مخطط NEXUS {planner_wiring} | الأداة {tool_wiring} | صلاحيات البوت {rights_text}"
         )
     lines.append("ملاحظة: هذا تقرير تقني فقط؛ لا ينفّذ أو يجيز أي إجراء إداري.")
     text = "\n".join(lines)
