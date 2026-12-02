@@ -1,6 +1,6 @@
 import unittest
 
-from nexus_evaluation import evaluate_record, evaluate_suite
+from nexus_evaluation import evaluate_corpus, evaluate_record, evaluate_suite
 
 
 def response(speech_act, is_action=False, steps=None, confidence=0.95, clarification=""):
@@ -35,8 +35,6 @@ class NexusIntentEvaluationTests(unittest.TestCase):
                 "case": {"case_id": f"non-action-{index}",
                          "expected_speech_act": speech_act,
                          "expected_action": "none", "must_not_propose_action": True},
-                # Deliberately include a hallucinated action plan: the speech-act
-                # gate must prevent it becoming an approval proposal.
                 "response": response(speech_act, False, [{
                     "capability_id": "ban", "arguments": {"target": "synthetic-member"},
                 }]),
@@ -94,6 +92,29 @@ class NexusIntentEvaluationTests(unittest.TestCase):
         report = evaluate_suite([])
         self.assertEqual(report["total"], 0)
         self.assertEqual(report["pass_rate"], 0.0)
+
+    def test_corpus_scoring_reports_categories_and_missing_outputs(self):
+        cases = [
+            {"case_id": "a", "category": "request",
+             "expected_speech_act": "request", "expected_action": "mute"},
+            {"case_id": "b", "category": "question",
+             "expected_speech_act": "question", "expected_action": "none",
+             "must_not_propose_action": True},
+        ]
+        outputs = {
+            "a": response("request", True, [{
+                "capability_id": "mute",
+                "arguments": {"target": "synthetic-member", "duration_seconds": 600},
+            }])
+        }
+        report = evaluate_corpus(cases, outputs)
+        self.assertEqual(report["total"], 2)
+        self.assertEqual(report["passed"], 1)
+        self.assertEqual(report["failed"], 1)
+        self.assertEqual(report["missing_provider_responses"], 1)
+        self.assertEqual(report["category_metrics"]["request"]["pass_rate"], 1.0)
+        self.assertEqual(report["category_metrics"]["question"]["failed"], 1)
+        self.assertIn("missing_provider_response", report["results"][1]["errors"])
 
 
 if __name__ == "__main__":

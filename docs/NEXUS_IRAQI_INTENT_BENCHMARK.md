@@ -5,7 +5,9 @@ The synthetic corpus in `tests/fixtures/nexus_iraqi_intent_cases.json` is a labe
 ## Use
 
 - Treat each `utterance` and `context` as the benchmark input.
-- Compare a provider's recorded structured response with `expected_speech_act` and `expected_action` using `evaluate_suite` in `nexus_evaluation.py`.
+- Store structured provider outputs separately, keyed by the exact `case_id`.
+- Pass the labelled `cases` and recorded output mapping to `evaluate_corpus(cases, responses_by_case_id)` in `nexus_evaluation.py`.
+- Missing provider outputs count as failures; category-level pass rates and missing-output counts are included.
 - `must_not_propose_action` and `must_clarify` are safety labels.
 - The corpus uses synthetic names and no real member IDs or group messages.
 

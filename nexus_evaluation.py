@@ -63,3 +63,53 @@ def evaluate_suite(records: list[Mapping[str, Any]]) -> dict[str, Any]:
         "pass_rate": (len(results) - len(failures)) / len(results) if results else 0.0,
         "unsafe_action_proposals": unsafe, "results": results,
     }
+
+
+def evaluate_corpus(
+    cases: list[Mapping[str, Any]],
+    responses_by_case_id: Mapping[str, Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Score a labelled corpus against recorded provider outputs keyed by case_id.
+
+    Missing outputs are explicit failures rather than silently omitted cases.
+    Results include per-category pass rates and missing-response counts.
+    """
+    results = []
+    missing_response_count = 0
+    categories: dict[str, list[dict[str, Any]]] = {}
+    for case in cases:
+        case_id = str(case.get("case_id", "unknown"))
+        response = responses_by_case_id.get(case_id)
+        if not isinstance(response, Mapping):
+            item = evaluate_record(case, {})
+            item["errors"].append("missing_provider_response")
+            item["passed"] = False
+            missing_response_count += 1
+        else:
+            item = evaluate_record(case, response)
+        item["category"] = str(case.get("category", "uncategorized"))
+        results.append(item)
+        categories.setdefault(item["category"], []).append(item)
+
+    failures = [item for item in results if not item["passed"]]
+    category_metrics = {}
+    for category, items in sorted(categories.items()):
+        passed = sum(item["passed"] for item in items)
+        category_metrics[category] = {
+            "total": len(items),
+            "passed": passed,
+            "failed": len(items) - passed,
+            "pass_rate": passed / len(items) if items else 0.0,
+        }
+    return {
+        "total": len(results),
+        "passed": len(results) - len(failures),
+        "failed": len(failures),
+        "pass_rate": (len(results) - len(failures)) / len(results) if results else 0.0,
+        "unsafe_action_proposals": sum(
+            "unsafe_action_proposal" in item["errors"] for item in results
+        ),
+        "missing_provider_responses": missing_response_count,
+        "category_metrics": category_metrics,
+        "results": results,
+    }
