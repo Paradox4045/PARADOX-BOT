@@ -125,7 +125,7 @@ def _normalize_permission_request_text(value: str) -> str:
     value = value.translate(str.maketrans({
         "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي",
     }))
-    return re.sub(r"\\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 
 
 def parse_chat_permission_request(text: str) -> dict[str, bool] | None:
@@ -147,11 +147,11 @@ def parse_chat_permission_request(text: str) -> dict[str, bool] | None:
         return None
     if any(mark in value for mark in ('"', "'", "«", "»", "“", "”", "‘", "’", "`")):
         return None
-    if re.search(r"(?:^|\\s)(?:لا تمنع|لا تحظر|لا توقف|لا توقفون|لا تغير|لا تعدل|مو قصدي امنع)", value):
+    if re.search(r"(?:^|\s)(?:لا تمنع|لا تحظر|لا توقف|لا توقفون|لا تغير|لا تعدل|مو قصدي امنع)", value):
         return None
 
     matched_any = any(
-        re.search(r"(?<!\\w)" + re.escape(alias) + r"(?!\\w)", value)
+        re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", value)
         for aliases in _PERMISSION_ALIASES.values()
         for alias in aliases
     )
@@ -161,8 +161,8 @@ def parse_chat_permission_request(text: str) -> dict[str, bool] | None:
     # Split at punctuation and explicit new-command conjunctions, not at the
     # conjunction between two media types ("الملصقات والفيديو").
     clauses = re.split(
-        r"[،,؛;\\n]+|\\s+(?:بس|لكن|وبنفس الوقت|مع إبقاء|مع بقاء)\\s+|"
-        r"\\s+و(?=(?:خلي|خل|خلوا|اسمح|اسمحوا|امنع|امنعوا|اوقف|وقف|عطل|لا تسمح|لا تسمحوا|افتح))",
+        r"[،,؛;\n]+|\s+(?:بس|لكن|وبنفس الوقت|مع إبقاء|مع بقاء)\s+|"
+        r"\s+و(?=(?:خلي|خل|خلوا|اسمح|اسمحوا|امنع|امنعوا|اوقف|وقف|عطل|لا تسمح|لا تسمحوا|افتح))",
         value,
     )
     changes: dict[str, bool] = {}
@@ -171,7 +171,7 @@ def parse_chat_permission_request(text: str) -> dict[str, bool] | None:
         fields = []
         for field, aliases in _PERMISSION_ALIASES.items():
             if any(
-                re.search(r"(?<!\\w)" + re.escape(alias) + r"(?!\\w)", clause)
+                re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", clause)
                 for alias in aliases
             ):
                 fields.append(field)
