@@ -44,6 +44,34 @@ class NexusToolEngineTests(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertIn("مفعّل", result.reply)
 
+    def test_protection_status_reads_authoritative_group_flags(self):
+        result = dispatch_read_only_tool(
+            "الحماية والسبام والروابط شغالة؟",
+            group_id=-100123,
+            group_settings={
+                "protection_enabled": True,
+                "bad_words_enabled": False,
+                "bot_join_monitor": True,
+                "raid_protection_enabled": False,
+                "locks": {"spam": True, "links": False},
+            },
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(result.tool, "group.protection.status")
+        self.assertIn("حماية الكلمات المسيئة", result.reply)
+        self.assertIn("🔴 متوقف", result.reply)
+        self.assertIn("منع الإغراق والتكرار", result.reply)
+
+    def test_protection_status_warns_when_master_protection_is_off(self):
+        result = dispatch_read_only_tool(
+            "الحماية شغالة؟",
+            group_id=-100123,
+            group_settings={"protection_enabled": False},
+        )
+        self.assertIsNotNone(result)
+        self.assertIn("الحماية العامة", result.reply)
+        self.assertIn("الحماية العامة متوقفة", result.reply)
+
     def test_group_tool_does_not_run_in_private_chat(self):
         result = dispatch_read_only_tool(
             "شوف الأغاني شغالة",
