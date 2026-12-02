@@ -254,7 +254,7 @@ def build_group_context_window(
             {
                 "name": item["name"], "text": item["text"],
                 "relation": item.get("relation", "recent"),
-                "is_bot": bool(item.get("is_bot", False)),
+                **({"is_bot": True} if item.get("is_bot") else {}),
                 **({"forward_origin": item["forward_origin"]} if item.get("forward_origin") else {}),
             }
             for item in ordered if item.get("text")
@@ -281,7 +281,8 @@ def build_group_context_window(
             alias = aliases[sender_id]
         output.append({
             "name": item["name"], "text": item["text"],
-            "speaker_ref": alias, "user_id": sender_id, "is_bot": is_bot,
+            "speaker_ref": alias, "user_id": sender_id,
+            **({"is_bot": True} if is_bot else {}),
             "message_id": item.get("message_id"),
             "reply_to_message_id": item.get("reply_to_message_id"),
             "relation": item.get("relation", "recent"),
