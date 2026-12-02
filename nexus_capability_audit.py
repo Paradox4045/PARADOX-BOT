@@ -39,6 +39,7 @@ def evaluate_capability_status(
     api_supported: bool,
     executor_present: bool,
     planner_wired: bool,
+    tool_wired: bool = False,
     bot_member: Any | None,
     required_rights: tuple[str, ...] = (),
 ) -> dict[str, Any]:
@@ -53,10 +54,16 @@ def evaluate_capability_status(
         "api_supported": bool(api_supported),
         "executor_present": bool(executor_present),
         "planner_wired": bool(planner_wired),
+        "tool_wired": bool(tool_wired),
         "live_rights_known": live_known,
         "required_rights": rights,
         "live_rights_ok": rights_ok,
-        "executable_now": bool((api_supported or capability.get("api_required") is False) and executor_present and planner_wired and rights_ok is True),
+        "executable_now": bool(
+            (api_supported or capability.get("api_required") is False)
+            and executor_present
+            and (planner_wired or tool_wired)
+            and rights_ok is True
+        ),
     }
 
 
@@ -129,7 +136,8 @@ async def build_live_capability_report(bot: Any, chat_id: int | str) -> dict[str
             row,
             api_supported=row["api_supported"],
             executor_present=row["executor_present"],
-            planner_wired=row["planner_wired"] or row["tool_wired"],
+            planner_wired=row["planner_wired"],
+            tool_wired=row["tool_wired"],
             bot_member=bot_member,
             required_rights=tuple(row["required_rights"]),
         )
