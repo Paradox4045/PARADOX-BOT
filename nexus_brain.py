@@ -75,7 +75,10 @@ def allowed_admin_actions() -> set[str]:
 def admin_capability_manifest() -> str:
     """Describe registered capabilities to the reasoning model in a stable format."""
     rows = []
+    registered_actions = allowed_admin_actions()
     for action, item in _ADMIN_CAPABILITIES.items():
+        if action not in registered_actions:
+            continue
         examples = "؛ ".join(item["examples"])
         rows.append(
             f'- {action}: {item["description"]}; أمثلة: {examples}; '
