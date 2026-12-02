@@ -14,7 +14,7 @@ class CapabilityAuditTests(unittest.TestCase):
         self.assertEqual(rows["mute"]["api_method"], "restrictChatMember")
         self.assertEqual(rows["mute"]["required_rights"], ["can_restrict_members"])
         self.assertTrue(rows["group.music.status"]["tool_wired"])
-        self.assertFalse(rows["group.music.status"]["planner_wired"])
+        self.assertTrue(rows["group.music.status"]["planner_wired"])
 
     def test_registry_distinguishes_api_from_implementation(self):
         rows = {row["id"]: row for row in build_static_capability_registry()}
@@ -110,7 +110,7 @@ class LiveCapabilityAuditTests(unittest.IsolatedAsyncioTestCase):
         live_rows = {row["id"]: row for row in report["capabilities"]}
         tool_status = live_rows["group.music.status"]["status"]
         self.assertTrue(tool_status["tool_wired"])
-        self.assertFalse(tool_status["planner_wired"])
+        self.assertTrue(tool_status["planner_wired"])
         self.assertTrue(tool_status["executable_now"])
 
 
