@@ -8914,7 +8914,10 @@ async def nexus_owner_command_brain(update, context):
     elif action == "ban":
         label = f"حظر {target_name} من المجموعة"
     elif action == "delete_last":
-        label = f"حذف آخر رسالة أرسلها {target_name} (رسالة رقم {target_id})"
+        if intent.get("target_kind") == "message":
+            label = f"حذف الرسالة المحددة من {target_name} (رسالة رقم {target_id})"
+        else:
+            label = f"حذف آخر رسالة أرسلها {target_name} (رسالة رقم {target_id})"
     elif action == "emergency_on":
         label = "تفعيل وضع الطوارئ لهذه المجموعة"
     elif action == "set_chat_permissions":
