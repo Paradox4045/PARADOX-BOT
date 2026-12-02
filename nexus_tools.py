@@ -80,9 +80,10 @@ def registered_admin_action_tool_specs() -> tuple[AdminActionToolSpec, ...]:
     """Build planner tools from the canonical admin capability manifest."""
     # Local import avoids a module cycle: nexus_brain consults this registry
     # only when allowed_admin_actions() is called after module initialization.
-    from nexus_brain import admin_capability_specs
+    from nexus_brain import admin_capability_specs, capability_audit_metadata
 
     specs = admin_capability_specs()
+    metadata = capability_audit_metadata()
     return tuple(
         AdminActionToolSpec(
             action=action,
@@ -93,6 +94,8 @@ def registered_admin_action_tool_specs() -> tuple[AdminActionToolSpec, ...]:
             approval_required=True,
         )
         for action, item in specs.items()
+        if metadata.get(action, {}).get("executor_present") is True
+        and metadata.get(action, {}).get("planner_wired") is True
     )
 
 
