@@ -375,3 +375,61 @@ def resolve_contextual_target(
     if not name or (requester_id is not None and sender_id == int(requester_id)):
         return None
     return sender_id, name
+
+
+def resolve_contextual_message(
+    context_window: list[Mapping[str, Any]],
+    requested_reference: str,
+) -> dict[str, Any] | None:
+    """Resolve a message reference to trusted local metadata, never model-supplied IDs."""
+    requested = str(requested_reference or "").strip().casefold()
+    if requested not in {"reply_message", "previous_message"}:
+        return None
+    eligible: list[tuple[int, Mapping[str, Any]]] = []
+    for index, item in enumerate(context_window):
+        if not isinstance(item, Mapping):
+            continue
+        try:
+            message_id = int(item.get("message_id"))
+        except (TypeError, ValueError):
+            continue
+        if message_id <= 0 or not str(item.get("text") or "").strip():
+            continue
+        eligible.append((index, item))
+    if requested == "reply_message":
+        matches = [item for _, item in eligible if item.get("relation") == "direct_reply"]
+        if len(matches) != 1:
+            return None
+        selected = matches[0]
+    else:
+        direct_positions = [
+            position for position, item in eligible
+            if item.get("relation") == "direct_reply"
+        ]
+        if len(direct_positions) != 1:
+            return None
+        preceding = [
+            (position, item) for position, item in eligible
+            if position < direct_positions[0]
+        ]
+        if not preceding:
+            return None
+        selected = preceding[-1][1]
+    try:
+        message_id = int(selected.get("message_id"))
+    except (TypeError, ValueError):
+        return None
+    if message_id <= 0:
+        return None
+    try:
+        user_id = int(selected.get("user_id")) if selected.get("user_id") is not None else None
+    except (TypeError, ValueError):
+        user_id = None
+    return {
+        "message_id": message_id,
+        "user_id": user_id if user_id and user_id > 0 else None,
+        "name": str(selected.get("name") or "عضو")[:60],
+        "text": str(selected.get("text") or "")[:300],
+        "speaker_ref": str(selected.get("speaker_ref") or ""),
+        "relation": str(selected.get("relation") or ""),
+    }
