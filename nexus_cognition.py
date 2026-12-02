@@ -72,14 +72,14 @@ class ActionPlan:
 _CAPABILITIES: dict[str, CapabilitySpec] = {
     "mute": CapabilitySpec(
         "mute", "تقييد عضو من الكتابة مؤقتاً", "admin", "restrict_member",
-        "high", {"target": "member_reference", "duration_seconds": "integer"},
+        "high", {"required": ["target", "duration_seconds"], "properties": {"target": "string", "duration_seconds": "positive_integer"}},
         ("اسكت فلان ساعة", "امنعه من الكتابة عشر دقايق", "كتمه شوي"),
         True, "restrictChatMember", True, True, ("can_restrict_members",),
         True, True, True, "bot.owner_admin.mute",
     ),
     "unmute": CapabilitySpec(
         "unmute", "رفع التقييد عن عضو", "admin", "unrestrict_member",
-        "medium", {"target": "member_reference"},
+        "medium", {"required": ["target"], "properties": {"target": "string"}},
         ("رجعله الكتابة", "فك الكتم عنه"), True, "restrictChatMember",
         True, True, ("can_restrict_members",), True, True, True,
         "bot.owner_admin.unmute",
@@ -92,7 +92,7 @@ _CAPABILITIES: dict[str, CapabilitySpec] = {
     ),
     "delete_last": CapabilitySpec(
         "delete_last", "حذف رسالة محددة من سجل المجموعة", "admin",
-        "delete_message", "medium", {"target": "message_or_member_reference"},
+        "delete_message", "medium", {"required": ["target"], "properties": {"target": "string"}},
         ("احذف آخر رسالة إله", "امسح الرسالة اللي رديت عليها"), True,
         "deleteMessage", True, True, ("can_delete_messages",), True, True,
         True, "bot.owner_admin.delete_last",
@@ -113,7 +113,7 @@ _CAPABILITIES: dict[str, CapabilitySpec] = {
         "set_chat_permissions",
         "تغيير صلاحيات الإرسال الافتراضية للأعضاء مع الحفاظ على الحقول غير المطلوبة.",
         "admin", "change_default_chat_permissions", "high",
-        {"permissions": "object<string, boolean>"},
+        {"required": ["permissions"], "properties": {"permissions": "chat_permissions"}},
         ("امنع الأعضاء من إرسال الصور", "اسمح بإرسال الفيديو",
          "أوقف إرسال الملصقات", "افتح إرسال الرسائل النصية"),
         False, "setChatPermissions", True, True, ("can_restrict_members",),
@@ -242,6 +242,30 @@ def validate_action_plan(value: Mapping[str, Any]) -> ActionPlan:
         arguments = raw.get("arguments", {})
         if not isinstance(arguments, Mapping):
             raise ValueError("Step arguments must be an object")
+        schema = spec.input_schema
+        required = tuple(schema.get("required", ()))
+        properties = schema.get("properties", {})
+        if not isinstance(properties, Mapping):
+            raise ValueError("Capability input schema is invalid")
+        if any(key not in arguments for key in required):
+            raise ValueError("Required capability arguments are missing")
+        if any(key not in properties for key in arguments):
+            raise ValueError("Unexpected capability argument")
+        for key, argument in arguments.items():
+            expected_type = properties[key]
+            if expected_type == "string" and (
+                not isinstance(argument, str) or not argument.strip()
+            ):
+                raise ValueError("Capability string arguments must be non-empty")
+            if expected_type == "positive_integer" and (
+                type(argument) is not int or argument <= 0
+            ):
+                raise ValueError("Capability duration must be a positive integer")
+            if expected_type == "chat_permissions":
+                if not isinstance(argument, Mapping):
+                    raise ValueError("Chat permissions must be an object")
+                from nexus_permissions import normalize_chat_permission_changes
+                normalize_chat_permission_changes(argument)
         dependencies = raw.get("depends_on", ())
         if not isinstance(dependencies, (list, tuple)) or any(
             type(dep) is not int or dep < 0 or dep >= index for dep in dependencies
@@ -253,10 +277,18 @@ def validate_action_plan(value: Mapping[str, Any]) -> ActionPlan:
         isinstance(item, str) for item in unresolved
     ):
         raise ValueError("unresolved must be a list of strings")
+    requested_approval = value.get("requires_approval", True)
+    if type(requested_approval) is not bool:
+        raise ValueError("requires_approval must be a boolean")
+    approval_required = any(
+        get_capability(step.capability_id).approval_required for step in steps
+    )
+    if approval_required and not requested_approval:
+        raise ValueError("A model plan cannot bypass capability approval")
     return ActionPlan(
         steps=tuple(steps),
         summary=str(value.get("summary", "")),
-        requires_approval=bool(value.get("requires_approval", True)),
+        requires_approval=requested_approval or approval_required,
         unresolved=tuple(unresolved),
     )
 
