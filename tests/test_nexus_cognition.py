@@ -273,6 +273,14 @@ class NexusCognitionContractTests(unittest.TestCase):
         self.assertIn("ترتيب أول ظهور", prompt)
         self.assertIn("اطلب توضيحاً", prompt)
 
+    def test_unified_prompt_explains_recency_speaker_references(self):
+        prompt = build_unified_intent_prompt(
+            "[speaker_1] سالم: مرحبا\\n[speaker_2] حيدر: بعدني هنا",
+            "", "كتم آخر واحد حچى", include_admin=True,
+        )
+        self.assertIn("last_speaker", prompt)
+        self.assertIn("previous_speaker", prompt)
+
     def test_general_intent_prompt_is_capability_independent(self):
         prompt = build_intent_frame_prompt(
             "عضو: صار الوضع مزعج",

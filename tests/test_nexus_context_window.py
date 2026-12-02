@@ -92,6 +92,26 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
         self.assertNotIn("987654", rendered)
         self.assertNotIn("message_id", rendered)
 
+    def test_last_and_previous_distinct_speakers_resolve_by_recency(self):
+        history = [
+            {"message_id": 1, "user_id": "100", "name": "سالم", "text": "مرحبا"},
+            {"message_id": 2, "user_id": "200", "name": "حيدر", "text": "أهلا"},
+            {"message_id": 3, "user_id": "200", "name": "حيدر", "text": "بعدني هنا"},
+        ]
+        window = build_group_context_window(
+            history, SimpleNamespace(reply_to_message=None),
+            include_identity=True,
+        )
+        self.assertEqual(resolve_contextual_target(window, "last_speaker"), (200, "حيدر"))
+        self.assertEqual(resolve_contextual_target(window, "previous_speaker"), (100, "سالم"))
+
+    def test_previous_speaker_is_unresolved_without_two_distinct_people(self):
+        history = [{"message_id": 1, "user_id": "100", "name": "سالم", "text": "مرحبا"}]
+        window = build_group_context_window(
+            history, SimpleNamespace(reply_to_message=None), include_identity=True,
+        )
+        self.assertIsNone(resolve_contextual_target(window, "previous_speaker"))
+
     def test_reply_cycles_terminate_safely(self):
         history = [
             {"message_id": 1, "reply_to_message_id": 2, "name": "A", "text": "one"},
