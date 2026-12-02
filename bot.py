@@ -9278,6 +9278,119 @@ async def handle_bot_pause_control(message, chat, user, context):
     return True
 
 
+async def handle_lift_restrictions(message, chat_id, actor, context):
+    """Lift PARADOX mute/restrict state by reply or Telegram user ID; never unban."""
+    raw = (message.text or "").strip()
+    normalized = " ".join(normalize_game_text(raw).replace("_", " ").split())
+    normalized = re.sub(r"^(?:يا\\s+)?(?:نيكسوس|نكسوس)\\s+", "", normalized)
+    match = re.fullmatch(
+        r"/?رفع\\s+القيود(?:\\s+(?:(?:بالآيدي|بالايدي|id)\\s*)?(\\d{5,20}))?",
+        normalized,
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        return False
+
+    info = chat_data(chat_id)
+    delegated = (
+        str(actor.id) in info.get("delegates", [])
+        and await is_admin(chat_id, actor.id, context)
+    )
+    if not delegated and not await require_permission(
+        message, chat_id, actor, "unmute", context
+    ):
+        return True
+
+    raw_target_id = match.group(1)
+    replied_user = message.reply_to_message.from_user if message.reply_to_message else None
+    if raw_target_id:
+        target_id = int(raw_target_id)
+    elif replied_user:
+        target_id = replied_user.id
+    else:
+        await message.reply_text(
+            "استخدم الأمر بالرد على رسالة الشخص: رفع القيود\\n"
+            "أو اكتب: رفع القيود 123456789"
+        )
+        return True
+
+    if target_id == actor.id:
+        await message.reply_text("⛔ ما تگدر ترفع القيود عن نفسك بهذا الأمر.")
+        return True
+
+    try:
+        target_member = await context.bot.get_chat_member(chat_id, target_id)
+    except TelegramError:
+        logger.exception("Could not inspect member %s for lift-restrictions", target_id)
+        await message.reply_text("❌ ما كدرت أوصل لبيانات هذا العضو. تأكد من الآيدي وأنه ضمن المجموعة.")
+        return True
+
+    status = getattr(target_member, "status", None)
+    if status == "kicked":
+        await message.reply_text("🚫 هذا العضو محظور. أمر «رفع القيود» ما يغيّر الحظر نهائياً.")
+        return True
+    if status == "left" or (
+        status == "restricted" and not bool(getattr(target_member, "is_member", False))
+    ):
+        await message.reply_text("ℹ️ هذا الشخص مو عضو حاليّاً بالمجموعة، فماكو قيود عضوية أرفعها.")
+        return True
+    if status in ("administrator", "creator") or getattr(target_member, "user", None) is None:
+        await message.reply_text("⛔ ما أگدر أرفع قيود عن مشرف تيليجرام أو مالك المجموعة بهذا الأمر.")
+        return True
+
+    target = target_member.user
+    if getattr(target, "is_bot", False):
+        await message.reply_text("⛔ هذا الأمر مخصص للأعضاء، مو لحسابات البوتات.")
+        return True
+    if await is_group_owner(chat_id, target_id, context):
+        await message.reply_text("⛔ ما أگدر أغيّر قيود مالك المجموعة.")
+        return True
+
+    target_role = assigned_role(chat_id, target_id)
+    if target_role in ROLE_ORDER:
+        actor_role = (
+            "owner" if await is_group_owner(chat_id, actor.id, context)
+            else assigned_role(chat_id, actor.id)
+        )
+        actor_level = ROLE_ORDER.index(actor_role) if actor_role in ROLE_ORDER else 99
+        if actor_level >= ROLE_ORDER.index(target_role):
+            await message.reply_text("⛔ ما تگدر تعدّل قيود شخص رتبته مساوية أو أعلى من رتبتك.")
+            return True
+
+    key = str(target_id)
+    restore_map = info.setdefault("restriction_restore", {})
+    had_bot_record = (
+        key in info.setdefault("muted", {})
+        or key in info.setdefault("restricted", {})
+        or key in restore_map
+    )
+    is_restricted = status == "restricted"
+    if not had_bot_record and not is_restricted:
+        await message.reply_text(f"ℹ️ {target.full_name} ما عليه كتم أو تقييد فعّال.")
+        return True
+
+    try:
+        if is_restricted:
+            # Restore any permissions that existed before PARADOX applied its restriction.
+            await unmute_member(chat_id, target_id, context)
+        else:
+            # Telegram already reports normal membership; clear only stale PARADOX metadata.
+            restore_map.pop(key, None)
+
+        info["muted"].pop(key, None)
+        info["restricted"].pop(key, None)
+        save_data()
+        log_action(chat_id, actor, "رفع قيود الكتم والتقييد", target)
+        await message.reply_text(
+            f"✅ تم رفع قيود PARADOX عن {target.full_name}.\\n"
+            "🔒 الحظر وأي إجراء حظر منفصل ما تغيّر."
+        )
+    except TelegramError:
+        logger.exception("Could not lift mute/restriction for %s", target_id)
+        await message.reply_text("❌ تعذر رفع القيود من تيليجرام. تأكد من صلاحية البوت كمسؤول ومن رتبة العضو.")
+    return True
+
+
 async def moderate(update, context):
     message = update.effective_message
     chat = update.effective_chat
@@ -9352,7 +9465,7 @@ async def moderate(update, context):
             return
 
     # تبقى أوامر PARADOX العامة والألعاب والحماية فعالة حتى عند تعطيل نيكسوس.
-    if await handle_group_text_commands(update, context):
+    # Lift bot-applied mute/restriction only; this path never unbans a member.\n    if await handle_lift_restrictions(message, chat.id, user, context):\n        return\n\n    if await handle_group_text_commands(update, context):
         return
 
     if nexus_enabled and await handle_game_text(message, chat.id, user, text, context):
