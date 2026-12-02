@@ -183,6 +183,35 @@ class NexusCognitionContractTests(unittest.TestCase):
         self.assertEqual(result["action"], "mute")
         self.assertEqual(result["target_name"], "reply_target")
 
+
+    def test_owner_plan_preserves_person_vs_message_reference_kind(self):
+        for target_kind, target in (
+            ("message", "reply_message"),
+            ("message", "previous_message"),
+            ("person_last_message", "reply_target"),
+            ("person", "speaker_2"),
+        ):
+            with self.subTest(target_kind=target_kind, target=target):
+                result = normalize_owner_plan_response({
+                    "intent": {
+                        "utterance": "نفذ طلب الحذف",
+                        "speech_act": "request",
+                        "is_action_request": True,
+                        "confidence": 0.95,
+                        "references": {"target_kind": target_kind, "target": target},
+                    },
+                    "plan": {
+                        "steps": [{
+                            "capability_id": "delete_last",
+                            "arguments": {"target": target},
+                        }],
+                        "requires_approval": True,
+                        "unresolved": [],
+                    },
+                })
+                self.assertEqual(result["target_kind"], target_kind)
+                self.assertEqual(result["target_name"], target)
+
     def test_explicit_target_name_is_not_replaced_by_reply_reference(self):
         result = normalize_owner_plan_response({
             "intent": {
