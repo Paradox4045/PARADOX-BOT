@@ -89,6 +89,27 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
         )
         self.assertIsNone(resolve_contextual_message(window, "previous_message"))
 
+    def test_previous_message_reference_rejects_self_referential_reply_data(self):
+        window = [{
+            "message_id": 5,
+            "reply_to_message_id": 5,
+            "user_id": "100",
+            "name": "سالم",
+            "text": "رسالة ذاتية المرجع",
+            "relation": "direct_reply",
+        }]
+        self.assertIsNone(resolve_contextual_message(window, "previous_message"))
+
+    def test_message_reference_rejects_multiple_direct_reply_records(self):
+        window = [
+            {"message_id": 5, "user_id": "100", "name": "سالم",
+             "text": "الأولى", "relation": "direct_reply"},
+            {"message_id": 6, "user_id": "200", "name": "حيدر",
+             "text": "الثانية", "relation": "direct_reply"},
+        ]
+        self.assertIsNone(resolve_contextual_message(window, "reply_message"))
+        self.assertIsNone(resolve_contextual_message(window, "previous_message"))
+
     def test_context_window_uses_recent_messages_when_no_reply(self):
         history = [
             {"message_id": i, "name": f"عضو{i}", "text": f"رسالة{i}"}
