@@ -161,6 +161,47 @@ class NexusCognitionContractTests(unittest.TestCase):
         self.assertEqual(result["action"], "set_chat_permissions")
         self.assertEqual(result["permission_changes"], {"can_send_photos": False})
 
+    def test_owner_plan_preserves_direct_reply_reference_marker(self):
+        result = normalize_owner_plan_response({
+            "intent": {
+                "utterance": "كتمه عشر دقايق",
+                "speech_act": "request",
+                "is_action_request": True,
+                "confidence": 0.95,
+                "references": {"target": "reply_target"},
+            },
+            "plan": {
+                "steps": [{
+                    "capability_id": "mute",
+                    "arguments": {"target": "reply_target", "duration_seconds": 600},
+                }],
+                "requires_approval": True,
+                "unresolved": [],
+            },
+        })
+        self.assertEqual(result["action"], "mute")
+        self.assertEqual(result["target_name"], "reply_target")
+
+    def test_explicit_target_name_is_not_replaced_by_reply_reference(self):
+        result = normalize_owner_plan_response({
+            "intent": {
+                "utterance": "كتم حيدر",
+                "speech_act": "request",
+                "is_action_request": True,
+                "confidence": 0.95,
+                "references": {"target": "reply_target"},
+            },
+            "plan": {
+                "steps": [{
+                    "capability_id": "mute",
+                    "arguments": {"target": "حيدر", "duration_seconds": 600},
+                }],
+                "requires_approval": True,
+                "unresolved": [],
+            },
+        })
+        self.assertEqual(result["target_name"], "حيدر")
+
     def test_general_owner_questions_and_ambiguous_intents_never_propose_actions(self):
         question = normalize_owner_plan_response({
             "intent": {

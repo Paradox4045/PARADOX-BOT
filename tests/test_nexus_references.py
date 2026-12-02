@@ -1,0 +1,87 @@
+import unittest
+from types import SimpleNamespace
+
+from nexus_references import (
+    build_reply_reference, format_reply_reference_for_prompt, resolve_reply_target,
+)
+
+
+class NexusReplyReferenceTests(unittest.TestCase):
+    def test_extracts_trusted_reply_metadata(self):
+        message = SimpleNamespace(reply_to_message=SimpleNamespace(
+            message_id=71,
+            from_user=SimpleNamespace(id=12345, full_name="سالم", is_bot=False),
+            text="رسالة العضو",
+            caption=None,
+        ))
+        reference = build_reply_reference(message)
+        self.assertEqual(reference["message_id"], 71)
+        self.assertEqual(reference["sender_id"], 12345)
+        self.assertEqual(reference["sender_name"], "سالم")
+        self.assertEqual(reference["text"], "رسالة العضو")
+
+    def test_no_reply_returns_empty_reference(self):
+        self.assertEqual(build_reply_reference(SimpleNamespace(reply_to_message=None)), {})
+
+    def test_prompt_context_does_not_disclose_numeric_ids(self):
+        reference = {
+            "message_id": 71, "sender_id": 12345,
+            "sender_name": "سالم", "text": "مرحبا",
+        }
+        prompt = format_reply_reference_for_prompt(reference)
+        self.assertIn("سالم", prompt)
+        self.assertIn("مرحبا", prompt)
+        self.assertNotIn("12345", prompt)
+        self.assertNotIn("71", prompt)
+
+    def test_reply_target_marker_resolves_to_trusted_sender(self):
+        reference = {
+            "sender_id": 12345, "sender_name": "سالم",
+            "sender_is_bot": False,
+        }
+        self.assertEqual(
+            resolve_reply_target(reference, "reply_target", requester_id=999),
+            (12345, "سالم"),
+        )
+
+    def test_explicit_different_name_never_falls_back_to_reply_sender(self):
+        reference = {
+            "sender_id": 12345, "sender_name": "سالم",
+            "sender_is_bot": False,
+        }
+        self.assertIsNone(
+            resolve_reply_target(reference, "حيدر", requester_id=999)
+        )
+
+    def test_exact_replied_sender_name_can_resolve(self):
+        reference = {
+            "sender_id": 12345, "sender_name": "سالم علي",
+            "sender_is_bot": False,
+        }
+        self.assertEqual(
+            resolve_reply_target(reference, "سالم علي", requester_id=999),
+            (12345, "سالم علي"),
+        )
+
+    def test_bot_and_requester_cannot_be_reply_targets(self):
+        reference = {
+            "sender_id": 12345, "sender_name": "سالم",
+            "sender_is_bot": True,
+        }
+        self.assertIsNone(resolve_reply_target(reference, "reply_target"))
+        reference["sender_is_bot"] = False
+        self.assertIsNone(
+            resolve_reply_target(reference, "reply_target", requester_id=12345)
+        )
+
+    def test_missing_sender_is_not_invented(self):
+        message = SimpleNamespace(reply_to_message=SimpleNamespace(
+            message_id=72, from_user=None, text="نص",
+        ))
+        reference = build_reply_reference(message)
+        self.assertIsNone(reference["sender_id"])
+        self.assertFalse(reference["sender_is_bot"])
+
+
+if __name__ == "__main__":
+    unittest.main()
