@@ -86,7 +86,7 @@ _CAPABILITIES: dict[str, CapabilitySpec] = {
     ),
     "ban": CapabilitySpec(
         "ban", "حظر عضو من المجموعة", "admin", "ban_member", "high",
-        {"target": "member_reference"}, ("طلعه نهائياً", "احظره من المجموعة"),
+        {"required": ["target"], "properties": {"target": "string"}}, ("طلعه نهائياً", "احظره من المجموعة"),
         True, "banChatMember", True, True, ("can_restrict_members",),
         True, True, True, "bot.owner_admin.ban",
     ),
