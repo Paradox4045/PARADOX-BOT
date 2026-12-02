@@ -8607,6 +8607,48 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text, *, read_only=False):
         return None
 
 
+async def nexus_read_only_command_brain(update, context):
+    """Resolve addressed group information requests through registered read-only cognition."""
+    message = update.effective_message
+    chat = update.effective_chat
+    user = update.effective_user
+    if (
+        not message or not chat or not user
+        or chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP)
+        or user.is_bot or not nexus_is_enabled(chat.id)
+    ):
+        return False
+    raw = (message.text or "").strip()
+    normalized_raw = normalize_game_text(raw)
+    if not re.search(r"(?:نيكسوس|نكسوس)", normalized_raw):
+        return False
+    result = await _nexus_owner_ai_plan(
+        message, chat.id, raw, read_only=True
+    )
+    if not isinstance(result, dict):
+        return False
+    capability_id = str(result.get("capability_id", "")).strip()
+    if not capability_id:
+        clarification = str(result.get("clarification", "")).strip()
+        if clarification:
+            await message.reply_text(clarification)
+            return True
+        return False
+    tool_result = dispatch_read_only_tool_by_id(
+        capability_id,
+        group_id=chat.id,
+        group_settings=chat_data(chat.id),
+    )
+    if tool_result is None:
+        logger.warning(
+            "NEXUS read-only capability rejected by local adapter: %s",
+            capability_id,
+        )
+        return False
+    await message.reply_text(tool_result.reply)
+    return True
+
+
 async def nexus_owner_command_brain(update, context):
     message = update.effective_message
     chat = update.effective_chat
@@ -9134,6 +9176,8 @@ async def moderate(update, context):
     if nexus_enabled:
         # هذه الموافقات والأوامر تخص عقل نيكسوس فقط، ولا توقف إدارة المجموعة.
         if await handle_nexus_owner_text_approval(message, chat, user, context, text):
+            return
+        if await nexus_read_only_command_brain(update, context):
             return
         if await nexus_owner_command_brain(update, context):
             return
