@@ -8,6 +8,7 @@
 - Registered capability selection and normalized action.
 - Clarification for ambiguous requests.
 - Person-vs-message reference selection, including exact reply messages and the prior message in a trusted reply chain.
+- Reply-chain direction: distinguish the author of the directly referenced reply from the author of the message it replies to; ambiguous direction must be clarified.
 - Non-action messages remaining non-actions, even if a response contains a hallucinated plan.
 - Fail-closed handling for unknown capabilities, multi-capability plans, malformed responses, and attempts to downgrade approval.
 
