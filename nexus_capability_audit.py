@@ -1,18 +1,18 @@
 """Read-only audit of NEXUS capabilities and the bot's live Telegram rights.
 
-This module reports four separate facts: Telegram API support, a local executor,
-NEXUS planner/tool wiring, and the bot's current rights in one chat. It never
-performs administrative actions.
+This module reports Telegram API support, local executors, planner/tool wiring,
+and the bot's current rights. It never performs administrative actions.
 """
 from __future__ import annotations
 
 from typing import Any, Mapping
 
 from nexus_brain import admin_capability_specs, capability_audit_metadata
-from nexus_tools import registered_tool_specs
+from nexus_tools import (
+    registered_tool_specs,
+    registered_admin_action_tool_specs,
+)
 
-
-# API and permission facts come from the brain's central capability metadata.
 
 _RIGHT_LABELS = {
     "can_restrict_members": "تقييد الأعضاء وحظرهم",
@@ -72,10 +72,14 @@ def build_static_capability_registry() -> list[dict[str, Any]]:
     planner = admin_capability_specs()
     metadata = capability_audit_metadata()
     tools = registered_tool_specs()
+    admin_tools = {
+        spec.action: spec for spec in registered_admin_action_tool_specs()
+    }
     rows: list[dict[str, Any]] = []
 
     for action, spec in planner.items():
         meta = metadata.get(action, {})
+        admin_tool = admin_tools.get(action)
         rows.append({
             "id": action,
             "description": spec["description"],
@@ -84,10 +88,12 @@ def build_static_capability_registry() -> list[dict[str, Any]]:
             "api_required": bool(meta.get("api_required", True)),
             "executor_present": bool(meta.get("executor_present", False)),
             "planner_wired": bool(meta.get("planner_wired", False)),
-            "tool_wired": False,
+            "tool_wired": admin_tool is not None,
+            "tool_name": admin_tool.name if admin_tool else None,
+            "approval_required": admin_tool.approval_required if admin_tool else None,
             "required_rights": list(meta.get("required_rights", ())),
             "risk": spec["risk"],
-            "source": "nexus_brain capability registries",
+            "source": "NEXUS admin action tool registry + bot approval executor",
         })
 
     # API capabilities that are known but deliberately not exposed to the planner.
@@ -103,6 +109,8 @@ def build_static_capability_registry() -> list[dict[str, Any]]:
             "executor_present": bool(meta.get("executor_present", False)),
             "planner_wired": bool(meta.get("planner_wired", False)),
             "tool_wired": False,
+            "tool_name": None,
+            "approval_required": None,
             "required_rights": list(meta.get("required_rights", ())),
             "risk": meta.get("risk", "high"),
             "source": "nexus_brain capability audit metadata",
@@ -118,9 +126,11 @@ def build_static_capability_registry() -> list[dict[str, Any]]:
             "executor_present": True,
             "planner_wired": False,
             "tool_wired": bool(tool.read_only),
+            "tool_name": tool.name,
+            "approval_required": False,
             "required_rights": [],
             "risk": "read_only",
-            "source": "nexus_tools registry",
+            "source": "nexus_tools read-only registry",
         })
     return rows
 

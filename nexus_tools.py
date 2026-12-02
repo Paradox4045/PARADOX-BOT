@@ -28,6 +28,17 @@ class ToolSpec:
     read_only: bool = True
 
 
+@dataclass(frozen=True)
+class AdminActionToolSpec:
+    """A planner-facing adapter; execution stays in the bot's approval pipeline."""
+    action: str
+    name: str
+    description: str
+    risk: str
+    requires_target: bool
+    approval_required: bool = True
+
+
 def normalize_tool_text(value: str) -> str:
     value = unicodedata.normalize("NFKC", str(value or "")).lower()
     value = "".join(
@@ -62,6 +73,42 @@ def _read_music_status(context: Mapping[str, Any]) -> str:
         "🟢 إي، البحث الموسيقي مفعّل بهذه المجموعة."
         if enabled
         else "🔴 لا، البحث الموسيقي متوقف بهذه المجموعة."
+    )
+
+
+def registered_admin_action_tool_specs() -> tuple[AdminActionToolSpec, ...]:
+    """Build planner tools from the canonical admin capability manifest."""
+    # Local import avoids a module cycle: nexus_brain consults this registry
+    # only when allowed_admin_actions() is called after module initialization.
+    from nexus_brain import admin_capability_specs, capability_audit_metadata
+
+    specs = admin_capability_specs()
+    metadata = capability_audit_metadata()
+    return tuple(
+        AdminActionToolSpec(
+            action=action,
+            name=f"group.admin.{action}",
+            description=str(item.get("description", action)),
+            risk=str(item.get("risk", "high")),
+            requires_target=bool(item.get("target", False)),
+            approval_required=True,
+        )
+        for action, item in specs.items()
+        if metadata.get(action, {}).get("executor_present") is True
+        and metadata.get(action, {}).get("planner_wired") is True
+    )
+
+
+def registered_admin_action_tool_ids() -> set[str]:
+    """Return action IDs that have a planner-facing tool adapter."""
+    return {spec.action for spec in registered_admin_action_tool_specs()}
+
+
+def get_admin_action_tool(action: str) -> AdminActionToolSpec | None:
+    """Resolve one registered action adapter without executing it."""
+    return next(
+        (spec for spec in registered_admin_action_tool_specs() if spec.action == str(action)),
+        None,
     )
 
 
@@ -120,7 +167,6 @@ def dispatch_read_only_tool(
     )
 
 
-
 def registered_tool_specs() -> tuple[ToolSpec, ...]:
-    """Expose registered tool metadata without exposing mutable registry state."""
+    """Expose registered read-only tool metadata without mutable registry state."""
     return tuple(ENGINE._tools)

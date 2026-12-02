@@ -67,14 +67,18 @@ def normalize_intent_text(value: str) -> str:
 
 
 def allowed_admin_actions() -> set[str]:
-    """Return a copy of the action identifiers currently wired to safe executors."""
-    return set(_ADMIN_CAPABILITIES)
+    """Return only admin actions that have a registered NEXUS tool adapter."""
+    from nexus_tools import registered_admin_action_tool_ids
+    return registered_admin_action_tool_ids()
 
 
 def admin_capability_manifest() -> str:
     """Describe registered capabilities to the reasoning model in a stable format."""
     rows = []
+    registered_actions = allowed_admin_actions()
     for action, item in _ADMIN_CAPABILITIES.items():
+        if action not in registered_actions:
+            continue
         examples = "؛ ".join(item["examples"])
         rows.append(
             f'- {action}: {item["description"]}; أمثلة: {examples}; '
@@ -126,7 +130,6 @@ def build_admin_intent_prompt(context_lines, reply_line: str, request_text: str)
         "سياق المجموعة:\n" + ("\n".join(context_lines) or "لا يوجد سياق محفوظ")
         + reply_line + "\nطلب المالك: " + str(request_text)[:700]
     )
-
 
 
 def admin_capability_specs() -> dict:
