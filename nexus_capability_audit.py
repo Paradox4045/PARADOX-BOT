@@ -8,32 +8,11 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from nexus_brain import admin_capability_specs
+from nexus_brain import admin_capability_specs, capability_audit_metadata
 from nexus_tools import registered_tool_specs
 
 
-# Telegram Bot API methods are documented capabilities, not proof that this
-# project implements or can currently execute them.
-_ACTION_API = {
-    "mute": ("restrictChatMember", ("can_restrict_members",)),
-    "unmute": ("restrictChatMember", ("can_restrict_members",)),
-    "ban": ("banChatMember", ("can_restrict_members",)),
-    "delete_last": ("deleteMessage", ("can_delete_messages",)),
-    "emergency_on": (None, ()),
-    "emergency_off": (None, ()),
-}
-_API_ONLY = {
-    "set_chat_permissions": {
-        "api_method": "setChatPermissions",
-        "required_rights": ("can_restrict_members",),
-        "note": "مدعوم من Bot API لكنه غير مربوط بمنفّذ داخل المشروع.",
-    },
-    "slow_mode": {
-        "api_method": None,
-        "required_rights": (),
-        "note": "لا توجد طريقة لضبط Slow Mode الأصلي عبر Telegram Bot API.",
-    },
-}
+# API and permission facts come from the brain's central capability metadata.
 
 _RIGHT_LABELS = {
     "can_restrict_members": "تقييد الأعضاء وحظرهم",
@@ -84,41 +63,42 @@ def evaluate_capability_status(
 def build_static_capability_registry() -> list[dict[str, Any]]:
     """Build an audit view from the actual NEXUS planner and tool registries."""
     planner = admin_capability_specs()
+    metadata = capability_audit_metadata()
     tools = registered_tool_specs()
-    tool_names = {tool.name for tool in tools}
     rows: list[dict[str, Any]] = []
 
     for action, spec in planner.items():
-        api_method, required_rights = _ACTION_API.get(action, (None, ()))
-        # Emergency mode changes the bot's own group settings, not Telegram API state.
-        api_supported = api_method is not None
+        meta = metadata.get(action, {})
         rows.append({
             "id": action,
             "description": spec["description"],
-            "api_method": api_method,
-            "api_supported": api_supported,
-            "api_required": api_method is not None,
-            "executor_present": True,
-            "planner_wired": True,
+            "api_method": meta.get("api_method"),
+            "api_supported": bool(meta.get("api_supported", False)),
+            "api_required": bool(meta.get("api_required", True)),
+            "executor_present": bool(meta.get("executor_present", False)),
+            "planner_wired": bool(meta.get("planner_wired", False)),
             "tool_wired": False,
-            "required_rights": list(required_rights),
+            "required_rights": list(meta.get("required_rights", ())),
             "risk": spec["risk"],
-            "source": "nexus_brain.admin_capability_specs",
+            "source": "nexus_brain capability registries",
         })
 
-    for item in _API_ONLY.values():
+    # API capabilities that are known but deliberately not exposed to the planner.
+    for capability_id, meta in metadata.items():
+        if capability_id in planner:
+            continue
         rows.append({
-            "id": "set_chat_permissions" if item["api_method"] == "setChatPermissions" else "slow_mode",
-            "description": item["note"],
-            "api_method": item["api_method"],
-            "api_supported": item["api_method"] is not None,
-            "api_required": True,
-            "executor_present": False,
-            "planner_wired": False,
+            "id": capability_id,
+            "description": meta.get("description", capability_id),
+            "api_method": meta.get("api_method"),
+            "api_supported": bool(meta.get("api_supported", False)),
+            "api_required": bool(meta.get("api_required", True)),
+            "executor_present": bool(meta.get("executor_present", False)),
+            "planner_wired": bool(meta.get("planner_wired", False)),
             "tool_wired": False,
-            "required_rights": list(item["required_rights"]),
-            "risk": "high",
-            "source": "Telegram Bot API reference boundary",
+            "required_rights": list(meta.get("required_rights", ())),
+            "risk": meta.get("risk", "high"),
+            "source": "nexus_brain capability audit metadata",
         })
 
     for tool in tools:
