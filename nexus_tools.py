@@ -49,7 +49,7 @@ def normalize_tool_text(value: str) -> str:
         "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا",
         "ى": "ي", "ؤ": "و", "ئ": "ي",
     }))
-    return re.sub(r"\\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 
 
 def _music_status_requested(text: str) -> bool:
