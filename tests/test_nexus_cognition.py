@@ -302,6 +302,16 @@ class NexusCognitionContractTests(unittest.TestCase):
         self.assertIn("ترتيب أول ظهور", prompt)
         self.assertIn("اطلب توضيحاً", prompt)
 
+    def test_unified_prompt_explains_reply_chain_direction(self):
+        prompt = build_unified_intent_prompt(
+            "[speaker_1] سالم: الأصل\\n[speaker_2][رد على speaker_1] حيدر: الرد",
+            "", "كتم الشخص اللي حيدر رد عليه", include_admin=True,
+        )
+        self.assertIn("[رد على speaker_n]", prompt)
+        self.assertIn("صاحب الرسالة الأصلية", prompt)
+        self.assertIn("اتجاهَي الرد", prompt)
+        self.assertIn("اطلب توضيحاً", prompt)
+
     def test_unified_prompt_explains_recency_speaker_references(self):
         prompt = build_unified_intent_prompt(
             "[speaker_1] سالم: مرحبا\\n[speaker_2] حيدر: بعدني هنا",
