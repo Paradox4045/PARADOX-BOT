@@ -197,15 +197,18 @@ def parse_chat_permission_request(text: str) -> dict[str, bool] | None:
             continue
 
         deny = bool(re.search(
-            r"(?:امنع|امنعوا|منع|حظر|احظر|اوقف|وقف|عطل|لا تسمح|لا تسمحوا|"
-            r"ممنوع|ممنوعة|محظور|محظورة|غير مسموح)",
+            r"(?:امنع|امنعوا|منع|حظر|احظر|اوقف|وقف|عطل|لا تسمح|لا تسمحوا)",
             clause,
         ))
         allow = bool(re.search(
-            r"(?:اسمح|اسمحوا|السماح|افتح|خلي|خل|خلوا|فعل|شغل|مسموح|مسموحة|"
-            r"متاح|متاحة|مفتوح|مفتوحة)",
+            r"(?:اسمح|اسمحوا|السماح|افتح|فعل|شغل)",
             clause,
         ))
+        if re.search(r"(?:خلي|خل|خلوا)", clause):
+            if re.search(r"(?:ممنوع|ممنوعة|محظور|محظورة|غير مسموح)", clause):
+                deny = True
+            elif re.search(r"(?:مسموح|مسموحة|متاح|متاحة|مفتوح|مفتوحة)", clause):
+                allow = True
         if deny == allow:
             raise ValueError("Permission direction is missing or ambiguous")
         enabled = allow
