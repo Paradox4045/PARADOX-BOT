@@ -193,7 +193,7 @@ def format_group_context_window(records: list[Mapping[str, Any]]) -> str:
         name = str(item.get("name") or "عضو")[:60]
         text = str(item.get("text") or "")[:300]
         alias = str(item.get("speaker_ref") or "").strip()
-        prefix = f"[{alias}] " if re.fullmatch(r"speaker_[1-8]", alias) else ""
+        prefix = f"[{alias}] " if re.fullmatch(r"speaker_(?:[1-9]|[1-9][0-9])", alias) else ""
         lines.append(f"{prefix}{name}: {text}")
     return "\n".join(lines)
 
@@ -207,7 +207,7 @@ def resolve_contextual_target(
 ) -> tuple[int, str] | None:
     """Resolve speaker aliases and recency references against trusted local IDs."""
     requested = str(requested_target or "").strip().casefold()
-    if not re.fullmatch(r"(?:speaker_[1-8]|last_speaker|previous_speaker)", requested):
+    if not re.fullmatch(r"(?:speaker_(?:[1-9]|[1-9][0-9])|last_speaker|previous_speaker)", requested):
         return None
 
     unique_ids: dict[int, str] = {}
