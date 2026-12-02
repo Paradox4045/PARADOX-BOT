@@ -145,6 +145,8 @@ def parse_chat_permission_request(text: str) -> dict[str, bool] | None:
     # be converted into a pending administrative proposal.
     if any(value.startswith(prefix) for prefix in _QUESTION_OR_HYPOTHETICAL):
         return None
+    if "؟" in value or "?" in value:
+        return None
     if any(mark in value for mark in ('"', "'", "«", "»", "“", "”", "‘", "’", "`")):
         return None
     if re.search(r"(?:^|\s)(?:لا تمنع|لا تحظر|لا توقف|لا توقفون|لا تغير|لا تعدل|مو قصدي امنع)", value):
@@ -168,13 +170,25 @@ def parse_chat_permission_request(text: str) -> dict[str, bool] | None:
     changes: dict[str, bool] = {}
     for clause in clauses:
         clause = clause.strip().lstrip("و").strip()
-        fields = []
+        # Prefer the longest matching alias so "الملفات الصوتية" does not
+        # accidentally also match the shorter generic "الملفات" alias.
+        alias_matches = []
         for field, aliases in _PERMISSION_ALIASES.items():
+            for alias in aliases:
+                for match in re.finditer(
+                    r"(?<!\\w)" + re.escape(alias) + r"(?!\\w)", clause
+                ):
+                    alias_matches.append((match.start(), match.end(), field, len(alias)))
+        alias_matches.sort(key=lambda item: (item[0], -item[3], -(item[1] - item[0])))
+        selected = []
+        for match_start, match_end, field, _length in alias_matches:
             if any(
-                re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", clause)
-                for alias in aliases
+                match_start < old_end and match_end > old_start
+                for old_start, old_end, _old_field in selected
             ):
-                fields.append(field)
+                continue
+            selected.append((match_start, match_end, field))
+        fields = list(dict.fromkeys(field for _start, _end, field in selected))
         if not fields:
             continue
         if any(phrase in clause for phrase in _PRESERVE_PHRASES):
