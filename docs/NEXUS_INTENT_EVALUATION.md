@@ -7,7 +7,7 @@
 - Speech-act classification: request, question, statement, hypothetical, quotation, negation, and joke.
 - Registered capability selection and normalized action.
 - Clarification for ambiguous requests.
-- Person-vs-message reference selection, including exact reply messages and the prior message in a trusted reply chain.
+- Person-vs-message reference selection, including exact reply messages, prior reply-chain messages, and identifying a unique person from reply-to relationships.
 - Non-action messages remaining non-actions, even if a response contains a hallucinated plan.
 - Fail-closed handling for unknown capabilities, multi-capability plans, malformed responses, and attempts to downgrade approval.
 

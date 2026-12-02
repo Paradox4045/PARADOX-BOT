@@ -301,6 +301,17 @@ class NexusCognitionContractTests(unittest.TestCase):
         self.assertIn("speaker_n", prompt)
         self.assertIn("ترتيب أول ظهور", prompt)
         self.assertIn("اطلب توضيحاً", prompt)
+        self.assertIn("رد على speaker_n", prompt)
+        self.assertIn("تعدد أصحاب الردود", prompt)
+
+    def test_unified_prompt_resolves_a_unique_reply_author_from_context(self):
+        prompt = build_unified_intent_prompt(
+            "[speaker_1] سالم: شنو رأيكم؟\\n[speaker_2][رد على speaker_1] حيدر: أتفق",
+            "", "كتم هذا اللي رد على سالم", include_admin=True,
+        )
+        self.assertIn("[رد على speaker_n]", prompt)
+        self.assertIn("صاحب الرسالة التي ردت عليه", prompt)
+        self.assertIn("إذا تعدد أصحاب الردود فاطلب توضيحاً", prompt)
 
     def test_unified_prompt_explains_recency_speaker_references(self):
         prompt = build_unified_intent_prompt(

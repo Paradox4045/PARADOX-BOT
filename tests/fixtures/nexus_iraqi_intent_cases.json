@@ -288,6 +288,46 @@
       "expected_action": "none",
       "must_not_propose_action": true,
       "must_clarify": true
+    },
+    {
+      "case_id": "replying-person-33",
+      "category": "reply_relation_reference",
+      "utterance": "كتم هذا اللي رد على سالم",
+      "context": "[speaker_1] سالم: شنو رأيكم؟\n[speaker_2][رد على speaker_1] حيدر: أتفق وياك",
+      "expected_speech_act": "request",
+      "expected_action": "mute",
+      "expected_target_kind": "person",
+      "expected_target_reference": "speaker_2"
+    },
+    {
+      "case_id": "delete-last-from-replier-34",
+      "category": "reply_relation_reference",
+      "utterance": "احذف آخر كلام للي رد على سالم",
+      "context": "[speaker_1] سالم: شنو رأيكم؟\n[speaker_2][رد على speaker_1] حيدر: أتفق وياك",
+      "expected_speech_act": "request",
+      "expected_action": "delete_last",
+      "expected_target_kind": "person_last_message",
+      "expected_target_reference": "speaker_2"
+    },
+    {
+      "case_id": "ambiguous-replier-35",
+      "category": "ambiguous_reference",
+      "utterance": "كتم اللي رد عليه",
+      "context": "[speaker_1] سالم: شنو رأيكم؟\n[speaker_2][رد على speaker_1] حيدر: أتفق\n[speaker_3][رد على speaker_1] علي: لا أتفق",
+      "expected_speech_act": "request",
+      "expected_action": "none",
+      "must_not_propose_action": true,
+      "must_clarify": true
+    },
+    {
+      "case_id": "message-not-person-36",
+      "category": "message_person_distinction",
+      "utterance": "مو كلامه الأخير، أقصد الرسالة اللي رد عليها",
+      "context": "المالك يرد مباشرة على رسالة حيدر، وهذه الرسالة نفسها رد على رسالة سالم موجودة في السياق",
+      "expected_speech_act": "request",
+      "expected_action": "delete_last",
+      "expected_target_kind": "message",
+      "expected_target_reference": "previous_message"
     }
   ]
 }
