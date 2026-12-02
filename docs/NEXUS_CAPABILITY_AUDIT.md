@@ -40,7 +40,7 @@ Other existing code includes message-history tracking, spam/duplicate/link prote
 
 - `group.music.status`: reads the current group's `youtube_enabled` setting and returns its actual stored value.
 
-The dispatcher explicitly refuses tools whose `read_only` flag is false. Therefore this registry is currently a read-only tool path, not a general administrative execution bridge.
+The dispatcher explicitly refuses tools whose `read_only` flag is false. This remains the read-only lookup path. Separately, `registered_admin_action_tool_specs()` exposes planner-facing admin adapters; these are approval gates, not executable functions. The Telegram mutation remains in `execute_nexus_owner_action`.
 
 ## 4. Verified gaps
 
