@@ -126,3 +126,70 @@ def build_admin_intent_prompt(context_lines, reply_line: str, request_text: str)
         "سياق المجموعة:\n" + ("\n".join(context_lines) or "لا يوجد سياق محفوظ")
         + reply_line + "\nطلب المالك: " + str(request_text)[:700]
     )
+
+
+
+def admin_capability_specs() -> dict:
+    """Return a defensive copy of the canonical NEXUS admin capability registry."""
+    return {name: {**spec, "examples": list(spec["examples"])} for name, spec in _ADMIN_CAPABILITIES.items()}
+
+
+# Audit metadata is deliberately separate from the planner manifest: entries
+# marked unimplemented must never become actions the language model can propose.
+_CAPABILITY_AUDIT_METADATA = {
+    "mute": {
+        "api_method": "restrictChatMember", "api_supported": True,
+        "api_required": True, "required_rights": ("can_restrict_members",),
+        "executor_present": True, "planner_wired": True,
+    },
+    "unmute": {
+        "api_method": "restrictChatMember", "api_supported": True,
+        "api_required": True, "required_rights": ("can_restrict_members",),
+        "executor_present": True, "planner_wired": True,
+    },
+    "ban": {
+        "api_method": "banChatMember", "api_supported": True,
+        "api_required": True, "required_rights": ("can_restrict_members",),
+        "executor_present": True, "planner_wired": True,
+    },
+    "delete_last": {
+        "api_method": "deleteMessage", "api_supported": True,
+        "api_required": True, "required_rights": ("can_delete_messages",),
+        "executor_present": True, "planner_wired": True,
+    },
+    "emergency_on": {
+        "api_method": None, "api_supported": False,
+        "api_required": False, "required_rights": (),
+        "executor_present": True, "planner_wired": True,
+    },
+    "emergency_off": {
+        "api_method": None, "api_supported": False,
+        "api_required": False, "required_rights": (),
+        "executor_present": True, "planner_wired": True,
+    },
+    "set_chat_permissions": {
+        "api_method": "setChatPermissions", "api_supported": True,
+        "api_required": True, "required_rights": ("can_restrict_members",),
+        "executor_present": False, "planner_wired": False,
+        "description": "مدعوم من Bot API لكنه غير مربوط بمنفّذ داخل المشروع.",
+        "risk": "high",
+    },
+    "slow_mode": {
+        "api_method": None, "api_supported": False,
+        "api_required": True, "required_rights": (),
+        "executor_present": False, "planner_wired": False,
+        "description": "لا توجد طريقة لضبط Slow Mode الأصلي عبر Telegram Bot API.",
+        "risk": "high",
+    },
+}
+
+
+def capability_audit_metadata() -> dict:
+    """Return defensive copies of API, executor, planner, and rights metadata."""
+    return {
+        name: {
+            **spec,
+            "required_rights": tuple(spec["required_rights"]),
+        }
+        for name, spec in _CAPABILITY_AUDIT_METADATA.items()
+    }

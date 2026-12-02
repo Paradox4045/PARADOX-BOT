@@ -26,6 +26,7 @@ from nexus_brain import (
     build_admin_intent_prompt, build_cognitive_guidance,
 )
 from nexus_tools import dispatch_read_only_tool
+from nexus_capability_audit import build_live_capability_report
 
 from telegram import (
     Update, ChatPermissions, InlineKeyboardButton,
@@ -9842,6 +9843,64 @@ async def game_callback(update, context):
 
 
 # =========================================================
+# READ-ONLY NEXUS CAPABILITY AUDIT
+# =========================================================
+
+async def nexus_capabilities(update, context):
+    """Show the live bot rights and NEXUS capability wiring; never executes actions."""
+    message = update.effective_message
+    chat = update.effective_chat
+    user = update.effective_user
+    if not message or not chat or not user:
+        return
+    if chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
+        await message.reply_text("هذا الفحص يعمل داخل المجموعة فقط.")
+        return
+    if not await is_group_owner(chat.id, user.id, context):
+        await message.reply_text("⛔ هذا الفحص خاص بمالك المجموعة.")
+        return
+
+    try:
+        report = await build_live_capability_report(context.bot, chat.id)
+    except TelegramError:
+        logger.exception("NEXUS capability audit failed for chat %s", chat.id)
+        await message.reply_text("تعذر قراءة صلاحيات البوت من تيليجرام حالياً؛ ما تم تغيير أي إعداد.")
+        return
+
+    lines = [
+        "🧠 فحص قدرات NEXUS — قراءة فقط",
+        f"حالة البوت: {report['bot_status']}",
+        "الصلاحيات الفعلية:",
+    ]
+    lines.extend(
+        f"• {item['label']}: {'متاحة' if item['enabled'] else 'غير متاحة'}"
+        for item in report["rights"].values()
+    )
+    lines.append("سجل القدرات:")
+    for item in report["capabilities"]:
+        status = item["status"]
+        rights_ok = status["live_rights_ok"]
+        rights_text = "غير مطلوبة" if not item["required_rights"] else (
+            "متاحة" if rights_ok is True else "ناقصة" if rights_ok is False else "غير معروفة"
+        )
+        planner_wiring = "مربوط" if status["planner_wired"] else "غير مربوط"
+        tool_wiring = "مربوطة" if status.get("tool_wired") else "غير مربوطة"
+        executor = "موجود" if status["executor_present"] else "غير موجود"
+        api = "مدعوم" if status["api_supported"] else (
+            "غير مطلوب" if item.get("api_required") is False else "غير مدعوم"
+        )
+        lines.append(
+            f"• {item['id']}: API {api} | المنفّذ {executor} | "
+            f"مخطط NEXUS {planner_wiring} | الأداة {tool_wiring} | صلاحيات البوت {rights_text}"
+        )
+    lines.append("ملاحظة: هذا تقرير تقني فقط؛ لا ينفّذ أو يجيز أي إجراء إداري.")
+    text = "\n".join(lines)
+    # Telegram message length limit; split without losing the read-only disclaimer.
+    for offset in range(0, len(text), 3800):
+        await message.reply_text(text[offset:offset + 3800])
+
+
+# =========================================================
 # DELEGATED UNMUTE
 # =========================================================
 
@@ -9969,6 +10028,7 @@ def build_application(token=None):
     )
 
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("nexuscapabilities", nexus_capabilities))
     app.add_handler(CallbackQueryHandler(nexus_owner_command_callback, pattern=r"^nxo:"))
     app.add_handler(CallbackQueryHandler(game_callback, pattern=r"^game:"))
     app.add_handler(CallbackQueryHandler(menu_callback))
