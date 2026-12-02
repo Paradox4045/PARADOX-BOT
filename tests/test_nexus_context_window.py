@@ -146,6 +146,24 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
         self.assertEqual(resolve_contextual_target(window, "speaker_1"), (100, "سالم"))
         self.assertNotIn("speaker_2", format_group_context_window(window))
 
+    def test_recency_references_fail_closed_when_latest_context_message_is_a_bot(self):
+        history = [
+            {"message_id": 1, "user_id": "100", "name": "سالم",
+             "text": "رسالة سالم"},
+            {"message_id": 2, "user_id": "200", "name": "حيدر",
+             "text": "رسالة حيدر"},
+            {"message_id": 3, "user_id": "777", "is_bot": True,
+             "name": "NEXUS", "text": "رد البوت"},
+        ]
+        window = build_group_context_window(
+            history, SimpleNamespace(reply_to_message=None),
+            include_identity=True,
+        )
+        self.assertIsNone(resolve_contextual_target(window, "last_speaker"))
+        self.assertIsNone(resolve_contextual_target(window, "previous_speaker"))
+        self.assertEqual(resolve_contextual_target(window, "speaker_1"), (100, "سالم"))
+        self.assertEqual(resolve_contextual_target(window, "speaker_2"), (200, "حيدر"))
+
     def test_context_window_uses_recent_messages_when_no_reply(self):
         history = [
             {"message_id": i, "name": f"عضو{i}", "text": f"رسالة{i}"}
