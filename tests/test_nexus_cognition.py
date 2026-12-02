@@ -98,6 +98,26 @@ class NexusCognitionContractTests(unittest.TestCase):
                         "steps": [{"capability_id": capability_id, "arguments": {}}]
                     })
 
+    def test_plan_validates_capability_specific_arguments(self):
+        with self.assertRaises(ValueError):
+            validate_action_plan({
+                "steps": [{"capability_id": "mute", "arguments": {"target": "عضو"}}]
+            })
+        with self.assertRaises(ValueError):
+            validate_action_plan({
+                "steps": [{
+                    "capability_id": "set_chat_permissions",
+                    "arguments": {"permissions": {"can_send_unknown": False}},
+                }]
+            })
+        with self.assertRaises(ValueError):
+            validate_action_plan({
+                "steps": [{
+                    "capability_id": "set_chat_permissions",
+                    "arguments": {"permissions": {"can_send_photos": "false"}},
+                }]
+            })
+
     def test_plan_rejects_forward_dependencies_and_non_boolean_approval(self):
         with self.assertRaises(ValueError):
             validate_action_plan({
