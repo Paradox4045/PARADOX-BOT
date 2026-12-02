@@ -8680,6 +8680,7 @@ async def nexus_owner_command_brain(update, context):
     if not await is_group_owner(chat.id, user.id, context):
         return False
     raw = (message.text or "").strip()
+    reply_reference = build_reply_reference(message)
     normalized_raw = normalize_game_text(raw)
     if not re.search(r"(?:نيكسوس|نكسوس)", normalized_raw):
         return False
