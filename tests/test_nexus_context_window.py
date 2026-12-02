@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from nexus_references import (
     build_group_context_window, format_group_context_window, resolve_contextual_target,
+    resolve_contextual_message,
 )
 
 
@@ -58,6 +59,35 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
         rendered = format_group_context_window(window)
         self.assertIn("[الرسالة المشار إليها مباشرة]", rendered)
         self.assertNotIn("102", rendered)
+
+
+    def test_message_reference_resolves_exact_reply_and_previous_message_separately(self):
+        history = [
+            {"message_id": 10, "user_id": "100", "name": "سالم", "text": "الرسالة السابقة"},
+            {"message_id": 11, "user_id": "200", "name": "حيدر", "text": "الرسالة المشار إليها"},
+            {"message_id": 12, "user_id": "300", "name": "علي", "text": "رسالة أحدث"},
+        ]
+        current = SimpleNamespace(reply_to_message=SimpleNamespace(
+            message_id=11, from_user=SimpleNamespace(id=200, full_name="حيدر"),
+            text="الرسالة المشار إليها", caption=None,
+        ))
+        window = build_group_context_window(
+            history, current, max_items=1, include_identity=True,
+        )
+        reply_message = resolve_contextual_message(window, "reply_message")
+        previous_message = resolve_contextual_message(window, "previous_message")
+        self.assertEqual(reply_message["message_id"], 11)
+        self.assertEqual(reply_message["user_id"], 200)
+        self.assertEqual(previous_message["message_id"], 10)
+        self.assertEqual(previous_message["user_id"], 100)
+        self.assertIsNone(resolve_contextual_message(window, "speaker_1"))
+
+    def test_previous_message_reference_fails_closed_without_direct_reply(self):
+        window = build_group_context_window(
+            [{"message_id": 1, "user_id": "100", "name": "سالم", "text": "مرحبا"}],
+            SimpleNamespace(reply_to_message=None), include_identity=True,
+        )
+        self.assertIsNone(resolve_contextual_message(window, "previous_message"))
 
     def test_context_window_uses_recent_messages_when_no_reply(self):
         history = [
