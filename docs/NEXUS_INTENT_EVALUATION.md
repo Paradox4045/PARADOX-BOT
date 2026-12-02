@@ -10,6 +10,7 @@
 - Person-vs-message reference selection, including exact reply messages, prior reply-chain messages, and identifying a unique person from reply-to relationships.
 - Non-action messages remaining non-actions, even if a response contains a hallucinated plan.
 - Fail-closed handling for unknown capabilities, multi-capability plans, malformed responses, and attempts to downgrade approval.
+- Bot-authored replies remain contextual dialogue only; they never receive a member alias or become a person target.
 
 ## Run
 

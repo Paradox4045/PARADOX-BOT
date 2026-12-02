@@ -110,6 +110,42 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
         self.assertIsNone(resolve_contextual_message(window, "reply_message"))
         self.assertIsNone(resolve_contextual_message(window, "previous_message"))
 
+    def test_replied_bot_is_context_only_and_never_gets_member_alias(self):
+        current = SimpleNamespace(reply_to_message=SimpleNamespace(
+            message_id=999,
+            from_user=SimpleNamespace(id=777, full_name="NEXUS", is_bot=True),
+            text="هذا رد سابق من نيكسوس",
+            caption=None,
+        ))
+        window = build_group_context_window(
+            [], current, include_identity=True,
+        )
+        self.assertTrue(window[0]["is_bot"])
+        self.assertIsNone(window[0]["user_id"])
+        self.assertEqual(window[0]["speaker_ref"], "")
+        self.assertIsNone(resolve_contextual_target(window, "speaker_1"))
+        self.assertIsNone(resolve_contextual_target(window, "last_speaker"))
+        rendered = format_group_context_window(window)
+        self.assertIn("[رسالة من حساب بوت]", rendered)
+        self.assertNotIn("777", rendered)
+
+    def test_bot_history_does_not_shift_human_speaker_aliases(self):
+        history = [
+            {"message_id": 1, "user_id": "777", "is_bot": True,
+             "name": "NEXUS", "text": "رد البوت"},
+            {"message_id": 2, "user_id": "100", "name": "سالم",
+             "text": "رسالة العضو"},
+        ]
+        window = build_group_context_window(
+            history, SimpleNamespace(reply_to_message=None),
+            include_identity=True,
+        )
+        self.assertEqual(window[0]["speaker_ref"], "")
+        self.assertIsNone(window[0]["user_id"])
+        self.assertEqual(window[1]["speaker_ref"], "speaker_1")
+        self.assertEqual(resolve_contextual_target(window, "speaker_1"), (100, "سالم"))
+        self.assertNotIn("speaker_2", format_group_context_window(window))
+
     def test_context_window_uses_recent_messages_when_no_reply(self):
         history = [
             {"message_id": i, "name": f"عضو{i}", "text": f"رسالة{i}"}

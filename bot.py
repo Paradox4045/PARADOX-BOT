@@ -6159,6 +6159,7 @@ def track_nexus_group_context(chat_id, user, text, *, message=None):
         reply_message_id = None
     history.append({
         "user_id": str(user.id),
+        "is_bot": bool(getattr(user, "is_bot", False)),
         "name": str(user.full_name)[:80],
         "text": raw[:300],
         "message_id": message_id,

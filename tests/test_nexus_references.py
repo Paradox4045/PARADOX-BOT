@@ -30,6 +30,21 @@ class NexusReplyReferenceTests(unittest.TestCase):
         self.assertEqual(reference["sender_name"], "سالم")
         self.assertEqual(reference["text"], "رسالة العضو")
 
+    def test_reply_prompt_marks_bot_as_non_member_target(self):
+        message = SimpleNamespace(reply_to_message=SimpleNamespace(
+            message_id=74,
+            from_user=SimpleNamespace(id=987, full_name="NEXUS", is_bot=True),
+            text="رد سابق من البوت",
+            caption=None,
+        ))
+        reference = build_reply_reference(message)
+        self.assertTrue(reference["sender_is_bot"])
+        prompt = format_reply_reference_for_prompt(reference)
+        self.assertIn("حساب بوت", prompt)
+        self.assertIn("لا تستخدم حساب البوت كهدف", prompt)
+        self.assertNotIn("987", prompt)
+        self.assertNotIn("74", prompt)
+
     def test_reply_quote_is_separated_and_marked_as_untrusted_context(self):
         message = SimpleNamespace(
             reply_to_message=SimpleNamespace(
