@@ -9365,8 +9365,8 @@ async def handle_lift_restrictions(message, chat_id, actor, context):
         or key in restore_map
     )
     is_restricted = status == "restricted"
-    if not had_bot_record and not is_restricted:
-        await message.reply_text(f"ℹ️ {target.full_name} ما عليه كتم أو تقييد فعّال.")
+    if not had_bot_record:
+        await message.reply_text(f"ℹ️ {target.full_name} ما عليه كتم أو تقييد مسجّل من PARADOX.")
         return True
 
     try:
@@ -9414,6 +9414,10 @@ async def moderate(update, context):
         return
     # يمكن تغيير حالة نيكسوس حتى وهو معطّل.
     if await handle_nexus_control(update, context):
+        return
+
+    # Lift bot-applied mute/restriction only; this path never unbans a member.
+    if await handle_lift_restrictions(message, chat.id, user, context):
         return
 
     nexus_enabled = nexus_is_enabled(chat.id)
@@ -9465,7 +9469,7 @@ async def moderate(update, context):
             return
 
     # تبقى أوامر PARADOX العامة والألعاب والحماية فعالة حتى عند تعطيل نيكسوس.
-    # Lift bot-applied mute/restriction only; this path never unbans a member.\n    if await handle_lift_restrictions(message, chat.id, user, context):\n        return\n\n    if await handle_group_text_commands(update, context):
+    if await handle_group_text_commands(update, context):
         return
 
     if nexus_enabled and await handle_game_text(message, chat.id, user, text, context):
