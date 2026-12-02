@@ -1,9 +1,10 @@
-import re
 """Trusted Telegram reply-reference extraction for NEXUS.
 
 Only Telegram update metadata can supply numeric user/message identifiers.
 Provider-facing context deliberately omits identifiers.
 """
+
+import re
 from __future__ import annotations
 
 from typing import Any, Mapping
