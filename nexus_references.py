@@ -199,6 +199,7 @@ def build_group_context_window(
         parent_id = None
 
     synthetic: list[dict[str, Any]] = []
+    direct_reply_indices: set[int] = set()
     if parent_id is not None:
         first_index = by_message_id.get(parent_id)
         if first_index is None:
@@ -216,7 +217,9 @@ def build_group_context_window(
                 synthetic_record["forward_origin"] = forwarded
             synthetic.append(synthetic_record)
         else:
-            # The immediate reply is already supplied separately as reply_context.
+            # Keep the direct reply in the bounded context so it receives a local speaker alias.
+            selected.add(first_index)
+            direct_reply_indices.add(first_index)
             visited = {parent_id}
             ancestor_id = records[first_index].get("reply_to_message_id")
             for _ in range(max(0, int(max_reply_depth) - 1)):
@@ -230,7 +233,13 @@ def build_group_context_window(
                 ancestor_id = records[ancestor_index].get("reply_to_message_id")
 
     ordered = synthetic + [
-        {**records[index], "relation": "reply_ancestor" if index not in recent else "recent"}
+        {
+            **records[index],
+            "relation": (
+                "direct_reply" if index in direct_reply_indices
+                else "reply_ancestor" if index not in recent else "recent"
+            ),
+        }
         for index in sorted(selected)
     ]
     if not include_identity:

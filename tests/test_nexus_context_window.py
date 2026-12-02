@@ -23,7 +23,9 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
         window = build_group_context_window(history, current, max_items=1, max_reply_depth=4)
         texts = [item["text"] for item in window]
         self.assertIn("الرسالة الأصلية", texts)
-        self.assertNotIn("رد على الأصل", texts)
+        self.assertIn("رد على الأصل", texts)
+        direct = next(item for item in window if item.get("relation") == "direct_reply")
+        self.assertEqual(direct["text"], "رد على الأصل")
         self.assertIn("رسالة أحدث", texts)
 
     def test_missing_direct_reply_is_included_without_inventing_ancestry(self):
@@ -35,6 +37,27 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
         ))
         window = build_group_context_window([], current)
         self.assertEqual(window, [{"name": "سالم", "text": "النص المشار إليه", "relation": "direct_reply"}])
+
+    def test_direct_reply_outside_recent_window_is_kept_and_gets_speaker_alias(self):
+        history = [
+            {"message_id": i, "user_id": str(100 + i), "name": f"عضو{i}", "text": f"رسالة{i}"}
+            for i in range(1, 11)
+        ]
+        history[1]["reply_to_message_id"] = 1
+        current = SimpleNamespace(reply_to_message=SimpleNamespace(
+            message_id=2, from_user=SimpleNamespace(id=102, full_name="عضو2"),
+            text="رسالة2", caption=None,
+        ))
+        window = build_group_context_window(
+            history, current, max_items=1, max_reply_depth=3, include_identity=True,
+        )
+        direct = next(item for item in window if item.get("relation") == "direct_reply")
+        self.assertEqual(direct["message_id"], 2)
+        self.assertEqual(direct["speaker_ref"], "speaker_2")
+        self.assertEqual(resolve_contextual_target(window, "speaker_2"), (102, "عضو2"))
+        rendered = format_group_context_window(window)
+        self.assertIn("[الرسالة المشار إليها مباشرة]", rendered)
+        self.assertNotIn("102", rendered)
 
     def test_context_window_uses_recent_messages_when_no_reply(self):
         history = [
