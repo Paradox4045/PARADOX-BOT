@@ -74,3 +74,89 @@ def resolve_reply_target(
     if requested != "reply_target" and requested != actual:
         return None
     return sender_id, sender_name
+
+
+
+def build_group_context_window(
+    history: Any,
+    current_message: Any,
+    *,
+    max_items: int = 8,
+    max_reply_depth: int = 4,
+) -> list[dict[str, str]]:
+    """Build a compact chronological context window plus the current reply ancestry.
+
+    Message IDs are used locally to link Telegram replies, but are never included
+    in the returned provider-facing records.
+    """
+    if not isinstance(history, list):
+        history = []
+    records: list[dict[str, Any]] = []
+    by_message_id: dict[int, int] = {}
+    for item in history:
+        if not isinstance(item, Mapping) or not item.get("text"):
+            continue
+        try:
+            message_id = int(item.get("message_id")) if item.get("message_id") is not None else None
+        except (TypeError, ValueError):
+            message_id = None
+        try:
+            parent_id = int(item.get("reply_to_message_id")) if item.get("reply_to_message_id") is not None else None
+        except (TypeError, ValueError):
+            parent_id = None
+        record = {
+            "name": str(item.get("name") or "عضو")[:60],
+            "text": str(item.get("text") or "")[:300],
+            "message_id": message_id,
+            "reply_to_message_id": parent_id,
+        }
+        records.append(record)
+        if message_id is not None:
+            by_message_id[message_id] = len(records) - 1
+
+    selected = set(range(max(0, len(records) - max(1, int(max_items))), len(records)))
+    reply = getattr(current_message, "reply_to_message", None)
+    try:
+        parent_id = int(getattr(reply, "message_id", None)) if reply is not None else None
+    except (TypeError, ValueError):
+        parent_id = None
+    visited: set[int] = set()
+    synthetic: list[dict[str, Any]] = []
+    for _ in range(max(0, int(max_reply_depth))):
+        if parent_id is None or parent_id in visited:
+            break
+        visited.add(parent_id)
+        index = by_message_id.get(parent_id)
+        if index is not None:
+            selected.add(index)
+            parent_id = records[index].get("reply_to_message_id")
+            continue
+        if reply is not None and not synthetic:
+            sender = getattr(reply, "from_user", None)
+            synthetic.append({
+                "name": str(getattr(sender, "full_name", "") or "عضو")[:60],
+                "text": str(getattr(reply, "text", None) or getattr(reply, "caption", None) or "")[:300],
+                "message_id": parent_id,
+                "reply_to_message_id": None,
+            })
+        break
+
+    ordered = synthetic + [records[index] for index in sorted(selected)]
+    return [
+        {"name": item["name"], "text": item["text"]}
+        for item in ordered if item.get("text")
+    ]
+
+
+def format_group_context_window(records: list[Mapping[str, Any]]) -> str:
+    """Render context records without Telegram identifiers or hidden metadata."""
+    if not isinstance(records, list):
+        return ""
+    lines = []
+    for item in records:
+        if not isinstance(item, Mapping) or not item.get("text"):
+            continue
+        name = str(item.get("name") or "عضو")[:60]
+        text = str(item.get("text") or "")[:300]
+        lines.append(f"{name}: {text}")
+    return "\\n".join(lines)
