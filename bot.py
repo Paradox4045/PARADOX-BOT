@@ -321,6 +321,17 @@ def normalize_message(text):
     return text
 
 
+def _is_targeted_personal_memory_question(normalized_prompt):
+    """Recognize explicit memory lookups without matching substrings in ordinary words."""
+    words = set((normalized_prompt or "").split())
+    question_markers = {"شنو", "ما", "ماهو", "ماهي", "اذكرلي", "تتذكر"}
+    memory_markers = {
+        "عني", "عندي", "الي", "إلي", "المفضل", "المفضلة",
+        "قلتلك", "حفظت", "ذاكرتي", "ذكرياتي",
+    }
+    return bool(words & question_markers and words & memory_markers)
+
+
 def normalize_game_text(text):
     """توحيد أشكال الألف حتى تتعرف الألعاب على الهمزة وبدونها."""
     normalized = normalize_message(text)
@@ -6412,11 +6423,10 @@ async def nexus_ai_reply(message, chat_id, user, text, context, update_id=None):
             await message.reply_text("افتح محادثتي الخاصة واضغط Start، وبعدها أگدر أرسللك ذكرياتك بأمان.")
         return True
 
-    # Targeted personal-memory questions bypass the Gemini conversation inbox.
-    memory_question = bool(re.search(
-        r"(?:شنو|ما هو|ماهي|اذكرلي|تتذكر).*(?:عندي|إلي|الي|المفضل|المفضلة|قلتلك|حفظت)",
-        normalized_prompt,
-    ))
+    # Only route explicit personal-memory questions to retrieval. Match whole
+    # normalized words: substring matching can mistake ordinary wording such as
+    # "حالياً" for "الي" and hijack an unrelated capability question.
+    memory_question = _is_targeted_personal_memory_question(normalized_prompt)
     if memory_question:
         usage = info.setdefault("nexus_memory_read_usage", {})
         day = time.strftime("%Y-%m-%d", time.gmtime())
