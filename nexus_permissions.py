@@ -176,7 +176,7 @@ def parse_chat_permission_request(text: str) -> dict[str, bool] | None:
         for field, aliases in _PERMISSION_ALIASES.items():
             for alias in aliases:
                 for match in re.finditer(
-                    r"(?<!\\w)" + re.escape(alias) + r"(?!\\w)", clause
+                    r"(?<!\w)" + re.escape(alias) + r"(?!\w)", clause
                 ):
                     alias_matches.append((match.start(), match.end(), field, len(alias)))
         alias_matches.sort(key=lambda item: (item[0], -item[3], -(item[1] - item[0])))
