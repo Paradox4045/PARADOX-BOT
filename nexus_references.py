@@ -10,6 +10,12 @@ import re
 from typing import Any, Mapping
 
 
+def is_contextual_target_reference(value: str) -> bool:
+    """Return whether a planner target is one of the bounded local speaker markers."""
+    requested = str(value or "").strip().casefold()
+    return bool(re.fullmatch(r"(?:speaker_(?:[1-9]|[1-9][0-9])|last_speaker|previous_speaker)", requested))
+
+
 def build_reply_reference(message: Any) -> dict[str, Any]:
     """Extract a bounded, trusted reference from the message being replied to."""
     reply = getattr(message, "reply_to_message", None)
@@ -207,7 +213,7 @@ def resolve_contextual_target(
 ) -> tuple[int, str] | None:
     """Resolve speaker aliases and recency references against trusted local IDs."""
     requested = str(requested_target or "").strip().casefold()
-    if not re.fullmatch(r"(?:speaker_(?:[1-9]|[1-9][0-9])|last_speaker|previous_speaker)", requested):
+    if not is_contextual_target_reference(requested):
         return None
 
     unique_ids: dict[int, str] = {}
