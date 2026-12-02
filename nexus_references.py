@@ -84,10 +84,10 @@ def build_group_context_window(
     max_items: int = 8,
     max_reply_depth: int = 4,
 ) -> list[dict[str, str]]:
-    """Build a compact chronological context window plus the current reply ancestry.
+    """Build a compact chronological window and follow trusted reply ancestry.
 
-    Message IDs are used locally to link Telegram replies, but are never included
-    in the returned provider-facing records.
+    Telegram message IDs are used only locally to join records. They are not
+    included in the provider-facing output.
     """
     if not isinstance(history, list):
         history = []
@@ -114,32 +114,36 @@ def build_group_context_window(
         if message_id is not None:
             by_message_id[message_id] = len(records) - 1
 
-    selected = set(range(max(0, len(records) - max(1, int(max_items))), len(records)))
+    keep_count = max(1, int(max_items))
+    selected = set(range(max(0, len(records) - keep_count), len(records)))
     reply = getattr(current_message, "reply_to_message", None)
     try:
         parent_id = int(getattr(reply, "message_id", None)) if reply is not None else None
     except (TypeError, ValueError):
         parent_id = None
-    visited: set[int] = set()
+
     synthetic: list[dict[str, Any]] = []
-    for _ in range(max(0, int(max_reply_depth))):
-        if parent_id is None or parent_id in visited:
-            break
-        visited.add(parent_id)
-        index = by_message_id.get(parent_id)
-        if index is not None:
-            selected.add(index)
-            parent_id = records[index].get("reply_to_message_id")
-            continue
-        if reply is not None and not synthetic:
+    if parent_id is not None:
+        first_index = by_message_id.get(parent_id)
+        if first_index is None:
             sender = getattr(reply, "from_user", None)
             synthetic.append({
                 "name": str(getattr(sender, "full_name", "") or "عضو")[:60],
                 "text": str(getattr(reply, "text", None) or getattr(reply, "caption", None) or "")[:300],
-                "message_id": parent_id,
-                "reply_to_message_id": None,
             })
-        break
+        else:
+            selected.add(first_index)
+            visited = {parent_id}
+            ancestor_id = records[first_index].get("reply_to_message_id")
+            for _ in range(max(0, int(max_reply_depth) - 1)):
+                if ancestor_id is None or ancestor_id in visited:
+                    break
+                visited.add(ancestor_id)
+                ancestor_index = by_message_id.get(ancestor_id)
+                if ancestor_index is None:
+                    break
+                selected.add(ancestor_index)
+                ancestor_id = records[ancestor_index].get("reply_to_message_id")
 
     ordered = synthetic + [records[index] for index in sorted(selected)]
     return [
@@ -159,4 +163,4 @@ def format_group_context_window(records: list[Mapping[str, Any]]) -> str:
         name = str(item.get("name") or "عضو")[:60]
         text = str(item.get("text") or "")[:300]
         lines.append(f"{name}: {text}")
-    return "\\n".join(lines)
+    return "\n".join(lines)
