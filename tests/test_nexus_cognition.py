@@ -4,6 +4,7 @@ from nexus_cognition import (
     ActionPlan,
     IntentFrame,
     build_intent_frame_prompt,
+    build_unified_intent_prompt,
     capability_audit_rows,
     capability_specs,
     get_capability,
