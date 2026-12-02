@@ -1,3 +1,4 @@
+import re
 """Trusted Telegram reply-reference extraction for NEXUS.
 
 Only Telegram update metadata can supply numeric user/message identifiers.
@@ -190,7 +191,9 @@ def format_group_context_window(records: list[Mapping[str, Any]]) -> str:
             continue
         name = str(item.get("name") or "عضو")[:60]
         text = str(item.get("text") or "")[:300]
-        lines.append(f"{name}: {text}")
+        alias = str(item.get("speaker_ref") or "").strip()
+        prefix = f"[{alias}] " if re.fullmatch(r"speaker_[1-8]", alias) else ""
+        lines.append(f"{prefix}{name}: {text}")
     return "\n".join(lines)
 
 
