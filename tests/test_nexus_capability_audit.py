@@ -9,6 +9,13 @@ from nexus_capability_audit import (
 
 
 class CapabilityAuditTests(unittest.TestCase):
+    def test_registry_metadata_is_canonical_and_tool_wiring_is_distinct(self):
+        rows = {row["id"]: row for row in build_static_capability_registry()}
+        self.assertEqual(rows["mute"]["api_method"], "restrictChatMember")
+        self.assertEqual(rows["mute"]["required_rights"], ["can_restrict_members"])
+        self.assertTrue(rows["group.music.status"]["tool_wired"])
+        self.assertFalse(rows["group.music.status"]["planner_wired"])
+
     def test_registry_distinguishes_api_from_implementation(self):
         rows = {row["id"]: row for row in build_static_capability_registry()}
         self.assertTrue(rows["set_chat_permissions"]["api_supported"])
