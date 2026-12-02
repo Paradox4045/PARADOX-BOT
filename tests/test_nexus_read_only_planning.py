@@ -35,10 +35,16 @@ class NexusReadOnlyPlanningTests(unittest.TestCase):
         ids = {item.capability_id for item in planner_capabilities(category="read_only")}
         self.assertIn("group.music.status", ids)
         self.assertIn("group.protection.status", ids)
+        self.assertIn("group.interaction.status", ids)
 
     def test_protection_status_is_included_in_read_only_prompt(self):
         prompt = build_read_only_intent_prompt("", "", "الحماية شغالة؟")
         self.assertIn("group.protection.status", prompt)
+        self.assertNotIn('"capability_id": "ban"', prompt)
+
+    def test_interaction_status_is_included_in_read_only_prompt(self):
+        prompt = build_read_only_intent_prompt("", "", "الترحيب شغال؟")
+        self.assertIn("group.interaction.status", prompt)
         self.assertNotIn('"capability_id": "ban"', prompt)
 
     def test_prompt_contains_only_read_only_capabilities(self):
@@ -100,6 +106,16 @@ class NexusReadOnlyPlanningTests(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result.tool, "group.protection.status")
         self.assertIn("منع الإغراق والتكرار", result.reply)
+        self.assertIn("🔴 متوقف", result.reply)
+
+    def test_interaction_status_dispatch_reads_real_group_flags(self):
+        result = dispatch_read_only_tool_by_id(
+            "group.interaction.status", group_id=-100123,
+            group_settings={"welcome": False, "nexus_enabled": True},
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(result.tool, "group.interaction.status")
+        self.assertIn("الترحيب بالأعضاء", result.reply)
         self.assertIn("🔴 متوقف", result.reply)
 
     def test_admin_capability_cannot_be_dispatched_as_read_only(self):

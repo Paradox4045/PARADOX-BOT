@@ -114,6 +114,39 @@ def _read_protection_status(context: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _interaction_status_requested(text: str) -> bool:
+    normalized = normalize_tool_text(text)
+    feature_terms = (
+        "ترحيب", "الترحيب", "نيكسوس", "ذكاء اصطناعي",
+        "الذكاء الاصطناعي", "التفاعل الاجتماعي", "اجتماعي",
+    )
+    inspect_terms = (
+        "شغال", "شغاله", "مفعل", "مفعله", "حاله", "وضع", "اعدادات",
+        "تاكد", "تحقق", "افحص", "شنو", "شلون",
+    )
+    return any(term in normalized for term in feature_terms) and any(
+        term in normalized for term in inspect_terms
+    )
+
+
+def _read_interaction_status(context: Mapping[str, Any]) -> str:
+    settings = context.get("group_settings")
+    if not isinstance(settings, Mapping):
+        raise ValueError("Group settings are unavailable")
+    flags = (
+        ("الترحيب بالأعضاء", settings.get("welcome", True)),
+        ("نيكسوس بالمجموعة", settings.get("nexus_enabled", True)),
+        ("ذكاء نيكسوس", settings.get("nexus_ai_enabled", True)),
+        ("التفاعل الاجتماعي لنيكسوس", settings.get("nexus_social_enabled", True)),
+    )
+    lines = ["حالة التفاعل ونيكسوس الحالية بهذه المجموعة:"]
+    for label, enabled in flags:
+        lines.append(f"{'🟢 مفعّل' if bool(enabled) else '🔴 متوقف'} — {label}")
+    if not bool(settings.get("nexus_enabled", True)):
+        lines.append("تنبيه: نيكسوس متوقف بالكامل بهذه المجموعة؛ تفعيل ميزاته الفرعية وحده لا يشغّلها.")
+    return "\n".join(lines)
+
+
 def registered_admin_action_tool_specs() -> tuple[AdminActionToolSpec, ...]:
     """Expose planner gates from the canonical shared capability registry."""
     from nexus_cognition import planner_capabilities
@@ -194,6 +227,13 @@ ENGINE.register(ToolSpec(
     description="Read actual group protection, anti-spam, link, bad-word, bot-join and raid-protection settings",
     matches=_protection_status_requested,
     execute=_read_protection_status,
+    read_only=True,
+))
+ENGINE.register(ToolSpec(
+    name="group.interaction.status",
+    description="Read actual welcome, NEXUS, NEXUS AI and NEXUS social-interaction settings",
+    matches=_interaction_status_requested,
+    execute=_read_interaction_status,
     read_only=True,
 ))
 

@@ -72,6 +72,23 @@ class NexusToolEngineTests(unittest.TestCase):
         self.assertIn("الحماية العامة", result.reply)
         self.assertIn("الحماية العامة متوقفة", result.reply)
 
+    def test_interaction_status_reads_authoritative_feature_flags(self):
+        result = dispatch_read_only_tool(
+            "الترحيب وذكاء نيكسوس شغال؟",
+            group_id=-100123,
+            group_settings={
+                "welcome": True,
+                "nexus_enabled": False,
+                "nexus_ai_enabled": True,
+                "nexus_social_enabled": False,
+            },
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(result.tool, "group.interaction.status")
+        self.assertIn("الترحيب بالأعضاء", result.reply)
+        self.assertIn("نيكسوس متوقف بالكامل", result.reply)
+        self.assertIn("التفاعل الاجتماعي لنيكسوس", result.reply)
+
     def test_group_tool_does_not_run_in_private_chat(self):
         result = dispatch_read_only_tool(
             "شوف الأغاني شغالة",

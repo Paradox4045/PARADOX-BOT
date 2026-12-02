@@ -141,6 +141,14 @@ _CAPABILITIES: dict[str, CapabilitySpec] = {
         False, None, False, False, (), True, True, False,
         "nexus_tools.group.protection.status",
     ),
+    "group.interaction.status": CapabilitySpec(
+        "group.interaction.status",
+        "قراءة حالة الترحيب ونيكسوس والذكاء الاصطناعي والتفاعل الاجتماعي في المجموعة.",
+        "read_only", "read_group_interaction_settings", "read_only",
+        {}, ("الترحيب شغال؟", "ذكاء نيكسوس والتفاعل الاجتماعي مفعّلين؟"),
+        False, None, False, False, (), True, True, False,
+        "nexus_tools.group.interaction.status",
+    ),
 }
 
 
