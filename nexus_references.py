@@ -203,14 +203,18 @@ def build_group_context_window(
         first_index = by_message_id.get(parent_id)
         if first_index is None:
             sender = getattr(reply, "from_user", None)
-            synthetic.append({
+            synthetic_record = {
                 "name": str(getattr(sender, "full_name", "") or "عضو")[:60],
                 "text": str(getattr(reply, "text", None) or getattr(reply, "caption", None) or "")[:300],
                 "user_id": str(getattr(sender, "id", "") or ""),
                 "message_id": parent_id,
                 "reply_to_message_id": None,
                 "relation": "direct_reply",
-            })
+            }
+            forwarded = build_forward_origin_context(reply)
+            if forwarded:
+                synthetic_record["forward_origin"] = forwarded
+            synthetic.append(synthetic_record)
         else:
             # The immediate reply is already supplied separately as reply_context.
             visited = {parent_id}
