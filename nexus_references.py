@@ -405,8 +405,13 @@ def resolve_contextual_message(
     selected = direct[0]
     if requested == "previous_message":
         try:
+            direct_message_id = int(selected.get("message_id"))
             parent_id = int(selected.get("reply_to_message_id"))
         except (TypeError, ValueError):
+            return None
+        # Corrupt/self-referential history must never turn the direct reply
+        # into its own "previous" message.
+        if parent_id <= 0 or parent_id == direct_message_id:
             return None
         selected = eligible.get(parent_id)
         if selected is None:
