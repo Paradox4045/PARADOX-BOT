@@ -38,7 +38,8 @@ from nexus_permissions import (
 )
 from nexus_capability_audit import build_live_capability_report
 from nexus_references import (
-    build_reply_reference, format_reply_reference_for_prompt, resolve_reply_target,
+    build_reply_reference, build_forward_origin_context,
+    format_reply_reference_for_prompt, resolve_reply_target,
     build_group_context_window, format_group_context_window, resolve_contextual_target,
     is_contextual_target_reference,
 )
@@ -6132,7 +6133,10 @@ def track_nexus_group_context(chat_id, user, text, *, message=None):
     if not raw or raw.startswith("/") or LINK_PATTERN.search(raw):
         return
     info = chat_data(chat_id)
-    _nexus_update_member_profile(info, user, raw)
+    forward_origin = build_forward_origin_context(message) if message is not None else {}
+    # Forwarded text is authored elsewhere; do not learn it as the forwarder's personal style.
+    if not forward_origin:
+        _nexus_update_member_profile(info, user, raw)
     history = info.setdefault("nexus_group_context", [])
     if not isinstance(history, list):
         history = []
@@ -6154,6 +6158,7 @@ def track_nexus_group_context(chat_id, user, text, *, message=None):
         "message_id": message_id,
         "reply_to_message_id": reply_message_id,
         "at": int(time.time()),
+        **({"forward_origin": forward_origin} if forward_origin else {}),
     })
     info["nexus_group_context"] = history[-30:]
     save_data()
