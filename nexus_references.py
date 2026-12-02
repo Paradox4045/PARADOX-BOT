@@ -364,6 +364,23 @@ def resolve_contextual_target(
         if not ordered_ids or ordered_ids[-1] != sender_id:
             ordered_ids.append(sender_id)
 
+    if requested in {"last_speaker", "previous_speaker"}:
+        # Recency references must not silently skip a bot/unknown latest speaker
+        # and retarget an earlier human participant.
+        if not context_window or not isinstance(context_window[-1], Mapping):
+            return None
+        latest = context_window[-1]
+        if latest.get("is_bot"):
+            return None
+        try:
+            latest_sender_id = int(latest.get("user_id"))
+        except (TypeError, ValueError):
+            return None
+        if latest_sender_id <= 0 or not str(latest.get("name") or "").strip():
+            return None
+        if not ordered_ids or ordered_ids[-1] != latest_sender_id:
+            return None
+
     if requested == "last_speaker":
         sender_id = ordered_ids[-1] if ordered_ids else None
     elif requested == "previous_speaker":
