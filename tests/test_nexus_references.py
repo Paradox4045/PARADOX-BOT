@@ -3,10 +3,19 @@ from types import SimpleNamespace
 
 from nexus_references import (
     build_reply_reference, format_reply_reference_for_prompt, resolve_reply_target,
+    is_contextual_target_reference,
 )
 
 
 class NexusReplyReferenceTests(unittest.TestCase):
+    def test_contextual_target_markers_cover_the_full_bounded_alias_range(self):
+        for alias in ("speaker_1", "speaker_9", "speaker_10", "speaker_99", "last_speaker", "previous_speaker"):
+            with self.subTest(alias=alias):
+                self.assertTrue(is_contextual_target_reference(alias))
+        for invalid in ("speaker_0", "speaker_100", "speaker_1x", "someone"):
+            with self.subTest(invalid=invalid):
+                self.assertFalse(is_contextual_target_reference(invalid))
+
     def test_extracts_trusted_reply_metadata(self):
         message = SimpleNamespace(reply_to_message=SimpleNamespace(
             message_id=71,

@@ -40,6 +40,7 @@ from nexus_capability_audit import build_live_capability_report
 from nexus_references import (
     build_reply_reference, format_reply_reference_for_prompt, resolve_reply_target,
     build_group_context_window, format_group_context_window, resolve_contextual_target,
+    is_contextual_target_reference,
 )
 
 from telegram import (
@@ -8745,7 +8746,7 @@ async def nexus_owner_command_brain(update, context):
             target_id, target_name = reply_target
         elif contextual_target:
             target_id, target_name = contextual_target
-        elif requested_target and requested_target != "reply_target" and not re.fullmatch(r"speaker_[1-8]", requested_target):
+        elif requested_target and requested_target != "reply_target" and not is_contextual_target_reference(requested_target):
             # An explicit name takes precedence over an unrelated replied-to message.
             resolved = _nexus_owner_resolve_target(chat.id, requested_target)
             if resolved:
