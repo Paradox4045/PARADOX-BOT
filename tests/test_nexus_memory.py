@@ -332,3 +332,30 @@ class NexusMemoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NexusMemoryIntentTests(unittest.TestCase):
+    def test_capability_questions_do_not_trigger_memory_retrieval(self):
+        prompts = [
+            "شنو الصلاحيات اللي تحتاجها من تيليجرام حتى تنفذ الإجراء حالياً",
+            "شنو صلاحيات المشرف اللي تحتاجها",
+            "قبل الموافقة حددلي شنو الإجراءات المتاحة",
+        ]
+        for prompt in prompts:
+            with self.subTest(prompt=prompt):
+                self.assertFalse(bot._is_targeted_personal_memory_question(
+                    bot.normalize_message(prompt)
+                ))
+
+    def test_explicit_personal_memory_questions_still_trigger_retrieval(self):
+        prompts = [
+            "شنو المفضل عندي",
+            "شنو قلتلك عن دراستي",
+            "شنو تتذكر عني",
+            "اذكرلي شنو حفظت إلي",
+        ]
+        for prompt in prompts:
+            with self.subTest(prompt=prompt):
+                self.assertTrue(bot._is_targeted_personal_memory_question(
+                    bot.normalize_message(prompt)
+                ))
