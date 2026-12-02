@@ -83,3 +83,120 @@ def describe_chat_permission_changes(changes: Mapping[str, bool]) -> str:
         f"{_PERMISSION_LABELS[field]}: {'السماح' if enabled else 'المنع'}"
         for field, enabled in normalized.items()
     )
+
+# Arabic aliases for the permission fields understood by NEXUS. Keep these
+# separate from Telegram's field names so language support is data-driven.
+_PERMISSION_ALIASES = {
+    "can_send_messages": ("الرسائل النصية", "رسائل نصية", "الكتابة", "الكتابه"),
+    "can_send_audios": ("الملفات الصوتية", "الصوتيات", "التسجيلات الصوتية"),
+    "can_send_documents": ("الملفات", "المستندات", "الوثائق"),
+    "can_send_photos": ("الصور", "صور", "الصور الفوتوغرافية"),
+    "can_send_videos": ("الفيديو", "فيديو", "مقاطع الفيديو", "مقاطع فيديو"),
+    "can_send_video_notes": ("رسائل الفيديو الدائرية", "الفيديو الدائري", "الفيديوهات الدائرية"),
+    "can_send_voice_notes": ("الرسائل الصوتية", "رسائل صوتية", "الفويسات"),
+    "can_send_polls": ("الاستطلاعات", "استطلاعات", "التصويت"),
+    "can_send_other_messages": ("الملصقات", "ملصقات", "الستيكرات", "ستيكرات", "الاستيكرات", "الصور المتحركة", "الجيف"),
+    "can_add_web_page_previews": ("معاينات الروابط", "معاينة الروابط"),
+    "can_change_info": ("تغيير معلومات المجموعة", "تعديل معلومات المجموعة"),
+    "can_invite_users": ("دعوة الأعضاء", "دعوات الأعضاء"),
+    "can_pin_messages": ("تثبيت الرسائل", "تثبيت الرسائل"),
+    "can_manage_topics": ("إدارة المواضيع", "المواضيع"),
+}
+
+_PRESERVE_PHRASES = (
+    "مثل ما هي", "مثلما هي", "مثل ما كانت", "مثلما كانت",
+    "بدون تغيير", "من دون تغيير", "خليها مثل ما هي", "كما هي",
+)
+_QUESTION_OR_HYPOTHETICAL = (
+    "هل ", "شلون ", "كيف ", "ممكن ", "شنو رأيك", "اذا ", "إذا ",
+    "لو ", "يمكن ", "افترض ", "مثلا ", "مثلاً ",
+)
+
+
+def _normalize_permission_request_text(value: str) -> str:
+    import re
+    import unicodedata
+
+    value = unicodedata.normalize("NFKC", str(value or "")).lower()
+    value = "".join(
+        char for char in value
+        if unicodedata.category(char) != "Mn" and char != "ـ"
+    )
+    value = value.translate(str.maketrans({
+        "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي",
+    }))
+    return re.sub(r"\\s+", " ", value).strip()
+
+
+def parse_chat_permission_request(text: str) -> dict[str, bool] | None:
+    """Parse clear, direct Arabic permission changes; return None if not a request.
+
+    Only fields named in an imperative allow/deny clause are returned. Explicit
+    preserve clauses are ignored. Ambiguous or contradictory clauses raise
+    ValueError so the caller can ask for clarification instead of guessing.
+    """
+    import re
+
+    value = _normalize_permission_request_text(text)
+    if not value:
+        return None
+
+    # Questions, quotations, hypotheticals, and whole-request denials must not
+    # be converted into a pending administrative proposal.
+    if any(value.startswith(prefix) for prefix in _QUESTION_OR_HYPOTHETICAL):
+        return None
+    if any(mark in value for mark in ('"', "'", "«", "»", "“", "”", "‘", "’", "`")):
+        return None
+    if re.search(r"(?:^|\\s)(?:لا تمنع|لا تحظر|لا توقف|لا توقفون|لا تغير|لا تعدل|مو قصدي امنع)", value):
+        return None
+
+    matched_any = any(
+        re.search(r"(?<!\\w)" + re.escape(alias) + r"(?!\\w)", value)
+        for aliases in _PERMISSION_ALIASES.values()
+        for alias in aliases
+    )
+    if not matched_any:
+        return None
+
+    # Split at punctuation and explicit new-command conjunctions, not at the
+    # conjunction between two media types ("الملصقات والفيديو").
+    clauses = re.split(
+        r"[،,؛;\\n]+|\\s+(?:بس|لكن|وبنفس الوقت|مع إبقاء|مع بقاء)\\s+|"
+        r"\\s+و(?=(?:خلي|خل|خلوا|اسمح|اسمحوا|امنع|امنعوا|اوقف|وقف|عطل|لا تسمح|لا تسمحوا|افتح))",
+        value,
+    )
+    changes: dict[str, bool] = {}
+    for clause in clauses:
+        clause = clause.strip().lstrip("و").strip()
+        fields = []
+        for field, aliases in _PERMISSION_ALIASES.items():
+            if any(
+                re.search(r"(?<!\\w)" + re.escape(alias) + r"(?!\\w)", clause)
+                for alias in aliases
+            ):
+                fields.append(field)
+        if not fields:
+            continue
+        if any(phrase in clause for phrase in _PRESERVE_PHRASES):
+            continue
+
+        deny = bool(re.search(
+            r"(?:امنع|امنعوا|منع|حظر|احظر|اوقف|وقف|عطل|لا تسمح|لا تسمحوا|"
+            r"ممنوع|ممنوعة|محظور|محظورة|غير مسموح)",
+            clause,
+        ))
+        allow = bool(re.search(
+            r"(?:اسمح|اسمحوا|السماح|افتح|خلي|خل|خلوا|فعل|شغل|مسموح|مسموحة|"
+            r"متاح|متاحة|مفتوح|مفتوحة)",
+            clause,
+        ))
+        if deny == allow:
+            raise ValueError("Permission direction is missing or ambiguous")
+        enabled = allow
+        for field in fields:
+            if field in changes and changes[field] is not enabled:
+                raise ValueError("Contradictory changes requested for one permission")
+            changes[field] = enabled
+
+    return changes or None
+
