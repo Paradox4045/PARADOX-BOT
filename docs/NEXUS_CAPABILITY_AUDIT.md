@@ -61,3 +61,17 @@ The dispatcher explicitly refuses tools whose `read_only` flag is false. Therefo
 ## Audit limitations
 
 This is a source-code audit of the named base commit. It does not query a live Telegram group, prove the bot's current admin status, or establish that a Railway deployment is running this exact commit.
+
+
+## Read-only live report
+
+The audit branch adds `nexus_capability_audit.py` and the owner-only group command
+`/nexuscapabilities`. It calls only `get_me` and `get_chat_member`, then reports:
+Telegram API support, executor presence, NEXUS planner/tool wiring, and the bot's
+current administrator rights. It does not call any mutating Telegram method and
+does not authorize an administrative action. Owner approval and the existing
+execution-time permission checks remain mandatory.
+
+The report explicitly separates `setChatPermissions` (API-supported, not
+implemented in this project) from `can_change_info`, and reports native
+Telegram Slow Mode as not configurable through Bot API.
