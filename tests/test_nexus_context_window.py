@@ -34,7 +34,7 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
             caption=None,
         ))
         window = build_group_context_window([], current)
-        self.assertEqual(window, [{"name": "سالم", "text": "النص المشار إليه"}])
+        self.assertEqual(window, [{"name": "سالم", "text": "النص المشار إليه", "relation": "direct_reply"}])
 
     def test_context_window_uses_recent_messages_when_no_reply(self):
         history = [
@@ -54,6 +54,25 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
         self.assertIn("سالم: هذا الكلام", rendered)
         self.assertNotIn("77", rendered)
         self.assertNotIn("55", rendered)
+
+    def test_reply_chain_provenance_is_rendered_with_local_aliases_only(self):
+        history = [
+            {"message_id": 10, "user_id": "100", "name": "سالم", "text": "الأصل"},
+            {"message_id": 11, "reply_to_message_id": 10, "user_id": "200", "name": "حيدر", "text": "هذا ردي"},
+        ]
+        current = SimpleNamespace(reply_to_message=SimpleNamespace(
+            message_id=11, from_user=SimpleNamespace(id=200, full_name="حيدر"),
+            text="هذا ردي", caption=None,
+        ))
+        window = build_group_context_window(history, current, max_items=1, include_identity=True)
+        rendered = format_group_context_window(window)
+        self.assertIn("[speaker_1]", rendered)
+        self.assertIn("[speaker_2]", rendered)
+        self.assertIn("[رد على speaker_1]", rendered)
+        self.assertIn("[سياق أقدم مرتبط بسلسلة رد]", rendered)
+        self.assertNotIn("100", rendered)
+        self.assertNotIn("200", rendered)
+        self.assertNotIn("message_id", rendered)
 
     def test_speaker_aliases_follow_first_distinct_appearance_and_resolve_repeated_speaker(self):
         history = [
