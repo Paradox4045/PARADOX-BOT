@@ -64,7 +64,7 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
     def test_message_reference_resolves_exact_reply_and_previous_message_separately(self):
         history = [
             {"message_id": 10, "user_id": "100", "name": "سالم", "text": "الرسالة السابقة"},
-            {"message_id": 11, "user_id": "200", "name": "حيدر", "text": "الرسالة المشار إليها"},
+            {"message_id": 11, "reply_to_message_id": 10, "user_id": "200", "name": "حيدر", "text": "الرسالة المشار إليها"},
             {"message_id": 12, "user_id": "300", "name": "علي", "text": "رسالة أحدث"},
         ]
         current = SimpleNamespace(reply_to_message=SimpleNamespace(
