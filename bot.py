@@ -39,6 +39,7 @@ from nexus_permissions import (
 from nexus_capability_audit import build_live_capability_report
 from nexus_references import (
     build_reply_reference, format_reply_reference_for_prompt, resolve_reply_target,
+    build_group_context_window, format_group_context_window,
 )
 
 from telegram import (
@@ -6124,7 +6125,7 @@ def _nexus_thinking_brief(text, profile=None, social_triggered=False, addressed=
     ).strip()
 
 
-def track_nexus_group_context(chat_id, user, text):
+def track_nexus_group_context(chat_id, user, text, *, message=None):
     """يحفظ سياق المجموعة ويتعلم أسلوب التواصل ضمن المجموعة نفسها."""
     raw = re.sub(r"\s+", " ", str(text or "")).strip()
     if not raw or raw.startswith("/") or LINK_PATTERN.search(raw):
@@ -6134,10 +6135,23 @@ def track_nexus_group_context(chat_id, user, text):
     history = info.setdefault("nexus_group_context", [])
     if not isinstance(history, list):
         history = []
+    reply = getattr(message, "reply_to_message", None) if message is not None else None
+    message_id = getattr(message, "message_id", None) if message is not None else None
+    reply_message_id = getattr(reply, "message_id", None) if reply is not None else None
+    try:
+        message_id = int(message_id) if message_id is not None else None
+    except (TypeError, ValueError):
+        message_id = None
+    try:
+        reply_message_id = int(reply_message_id) if reply_message_id is not None else None
+    except (TypeError, ValueError):
+        reply_message_id = None
     history.append({
         "user_id": str(user.id),
         "name": str(user.full_name)[:80],
         "text": raw[:300],
+        "message_id": message_id,
+        "reply_to_message_id": reply_message_id,
         "at": int(time.time()),
     })
     info["nexus_group_context"] = history[-30:]
@@ -8497,13 +8511,8 @@ async def _nexus_owner_ai_plan(
     if not (gemini_key or groq_key) or not chat_data(chat_id).get("nexus_ai_enabled", True):
         return None
     history = chat_data(chat_id).get("nexus_group_context", [])
-    lines = []
-    for item in history[-18:] if isinstance(history, list) else []:
-        if isinstance(item, dict) and item.get("text"):
-            lines.append(
-                f"{str(item.get('name', 'عضو'))[:60]}: "
-                f"{str(item.get('text', ''))[:260]}"
-            )
+    context_window = build_group_context_window(history, message, max_items=8)
+    lines = format_group_context_window(context_window).splitlines()
     reply_reference = build_reply_reference(message)
     reply_line = format_reply_reference_for_prompt(reply_reference)
     if read_only or (unified and not include_admin):
@@ -9281,7 +9290,7 @@ async def moderate(update, context):
     if await is_admin(chat.id, user.id, context) or assigned_role(chat.id, user.id) in ROLE_ORDER:
         if nexus_enabled:
             if text:
-                track_nexus_group_context(chat.id, user, text)
+                track_nexus_group_context(chat.id, user, text, message=message)
             await nexus_ai_reply(message, chat.id, user, text, context, update.update_id)
         return
 
@@ -9289,14 +9298,14 @@ async def moderate(update, context):
     if str(user.id) in chat_data(chat.id).get("protection_exemptions", []):
         if nexus_enabled:
             if text:
-                track_nexus_group_context(chat.id, user, text)
+                track_nexus_group_context(chat.id, user, text, message=message)
             await nexus_ai_reply(message, chat.id, user, text, context, update.update_id)
         return
     emergency_mode = bool(chat_data(chat.id).get("nexus_emergency_mode", False))
     if not chat_data(chat.id).get("protection_enabled", True) and not emergency_mode:
         if nexus_enabled:
             if text:
-                track_nexus_group_context(chat.id, user, text)
+                track_nexus_group_context(chat.id, user, text, message=message)
             await nexus_ai_reply(message, chat.id, user, text, context, update.update_id)
         return
     blocked = None
@@ -9404,7 +9413,7 @@ async def moderate(update, context):
     # سياق المحادثة والردود التلقائية تابعان لنيكسوس فقط.
     if nexus_enabled:
         if text:
-            track_nexus_group_context(chat.id, user, text)
+            track_nexus_group_context(chat.id, user, text, message=message)
         await nexus_ai_reply(message, chat.id, user, text, context, update.update_id)
 
 
