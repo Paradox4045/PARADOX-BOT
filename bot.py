@@ -39,7 +39,7 @@ from nexus_permissions import (
 from nexus_capability_audit import build_live_capability_report
 from nexus_references import (
     build_reply_reference, format_reply_reference_for_prompt, resolve_reply_target,
-    build_group_context_window, format_group_context_window,
+    build_group_context_window, format_group_context_window, resolve_contextual_target,
 )
 
 from telegram import (
@@ -8511,7 +8511,7 @@ async def _nexus_owner_ai_plan(
     if not (gemini_key or groq_key) or not chat_data(chat_id).get("nexus_ai_enabled", True):
         return None
     history = chat_data(chat_id).get("nexus_group_context", [])
-    context_window = build_group_context_window(history, message, max_items=8)
+    context_window = build_group_context_window(history, message, max_items=8, include_identity=bool(unified and include_admin))
     lines = format_group_context_window(context_window).splitlines()
     reply_reference = build_reply_reference(message)
     reply_line = format_reply_reference_for_prompt(reply_reference)
@@ -8689,6 +8689,7 @@ async def nexus_owner_command_brain(update, context):
         return False
     raw = (message.text or "").strip()
     reply_reference = build_reply_reference(message)
+    context_window = build_group_context_window(chat_data(chat.id).get('nexus_group_context', []), message, max_items=8, include_identity=True)
     normalized_raw = normalize_game_text(raw)
     if not re.search(r"(?:نيكسوس|نكسوس)", normalized_raw):
         return False
@@ -8739,9 +8740,12 @@ async def nexus_owner_command_brain(update, context):
         reply_target = resolve_reply_target(
             reply_reference, requested_target, requester_id=user.id
         )
+        contextual_target = resolve_contextual_target(context_window, requested_target, requester_id=user.id)
         if reply_target:
             target_id, target_name = reply_target
-        elif requested_target and requested_target != "reply_target":
+        elif contextual_target:
+            target_id, target_name = contextual_target
+        elif requested_target and requested_target != "reply_target" and not re.fullmatch(r"speaker_[1-8]", requested_target):
             # An explicit name takes precedence over an unrelated replied-to message.
             resolved = _nexus_owner_resolve_target(chat.id, requested_target)
             if resolved:

@@ -4,6 +4,7 @@ from nexus_cognition import (
     ActionPlan,
     IntentFrame,
     build_intent_frame_prompt,
+    build_unified_intent_prompt,
     capability_audit_rows,
     capability_specs,
     get_capability,
@@ -262,6 +263,15 @@ class NexusCognitionContractTests(unittest.TestCase):
                     "requires_approval": False,
                 },
             })
+
+    def test_unified_prompt_explains_speaker_aliases_for_contextual_references(self):
+        prompt = build_unified_intent_prompt(
+            "[speaker_1] سالم: مرحبا\\n[speaker_2] حيدر: شنو الأخبار",
+            "", "كتم الشخص الثاني", include_admin=True,
+        )
+        self.assertIn("speaker_n", prompt)
+        self.assertIn("ترتيب أول ظهور", prompt)
+        self.assertIn("اطلب توضيحاً", prompt)
 
     def test_general_intent_prompt_is_capability_independent(self):
         prompt = build_intent_frame_prompt(
