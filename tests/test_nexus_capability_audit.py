@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from nexus_capability_audit import (
     build_static_capability_registry,
     evaluate_capability_status,
+    build_live_capability_report,
 )
 
 
@@ -59,6 +60,36 @@ class CapabilityAuditTests(unittest.TestCase):
             bot_member=creator, required_rights=("can_restrict_members", "can_delete_messages"),
         )
         self.assertTrue(status["executable_now"])
+
+    
+class LiveCapabilityAuditTests(unittest.IsolatedAsyncioTestCase):
+    async def test_live_report_only_reads_membership(self):
+        class FakeBot:
+            def __init__(self):
+                self.calls = []
+
+            async def get_me(self):
+                self.calls.append("get_me")
+                return SimpleNamespace(id=123)
+
+            async def get_chat_member(self, *, chat_id, user_id):
+                self.calls.append(("get_chat_member", chat_id, user_id))
+                return SimpleNamespace(
+                    status="administrator",
+                    can_restrict_members=True,
+                    can_delete_messages=False,
+                    can_pin_messages=True,
+                    can_change_info=False,
+                    can_invite_users=True,
+                    can_promote_members=False,
+                )
+
+        bot = FakeBot()
+        report = await build_live_capability_report(bot, -100123)
+        self.assertTrue(report["read_only"])
+        self.assertEqual(bot.calls, ["get_me", ("get_chat_member", -100123, 123)])
+        self.assertTrue(report["rights"]["can_restrict_members"]["enabled"])
+        self.assertFalse(report["rights"]["can_delete_messages"]["enabled"])
 
 
 if __name__ == "__main__":
