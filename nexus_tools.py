@@ -164,3 +164,41 @@ def dispatch_read_only_tool(
 def registered_tool_specs() -> tuple[ToolSpec, ...]:
     """Expose registered read-only tool metadata without mutable registry state."""
     return tuple(ENGINE._tools)
+
+
+def dispatch_read_only_tool_by_id(
+    capability_id: str, *, group_id: int | str,
+    group_settings: Mapping[str, Any],
+) -> ToolResult | None:
+    """Dispatch only the exact read-only capability selected by validated cognition."""
+    from nexus_cognition import get_capability
+
+    try:
+        if int(group_id) >= 0:
+            return None
+    except (TypeError, ValueError):
+        return None
+    capability = get_capability(str(capability_id))
+    if (
+        capability is None
+        or capability.category != "read_only"
+        or capability.approval_required
+        or not capability.executor_present
+        or not capability.adapter
+    ):
+        return None
+    tool = next(
+        (item for item in ENGINE._tools
+         if item.name == capability.capability_id and item.read_only),
+        None,
+    )
+    if tool is None or capability.adapter != f"nexus_tools.{tool.name}":
+        return None
+    try:
+        reply = tool.execute({"group_settings": group_settings})
+    except Exception:
+        return ToolResult(
+            tool=tool.name,
+            reply="ما كدرت أقرأ إعدادات المجموعة هسه؛ ما راح أخمّن حالتها.",
+        )
+    return ToolResult(tool=tool.name, reply=reply)
