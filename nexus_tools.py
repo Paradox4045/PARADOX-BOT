@@ -77,25 +77,19 @@ def _read_music_status(context: Mapping[str, Any]) -> str:
 
 
 def registered_admin_action_tool_specs() -> tuple[AdminActionToolSpec, ...]:
-    """Build planner tools from the canonical admin capability manifest."""
-    # Local import avoids a module cycle: nexus_brain consults this registry
-    # only when allowed_admin_actions() is called after module initialization.
-    from nexus_brain import admin_capability_specs, capability_audit_metadata
+    """Expose planner gates from the canonical shared capability registry."""
+    from nexus_cognition import planner_capabilities
 
-    specs = admin_capability_specs()
-    metadata = capability_audit_metadata()
     return tuple(
         AdminActionToolSpec(
-            action=action,
-            name=f"group.admin.{action}",
-            description=str(item.get("description", action)),
-            risk=str(item.get("risk", "high")),
-            requires_target=bool(item.get("target", False)),
-            approval_required=True,
+            action=spec.capability_id,
+            name=f"group.admin.{spec.capability_id}",
+            description=spec.description,
+            risk=spec.risk,
+            requires_target=spec.requires_target,
+            approval_required=spec.approval_required,
         )
-        for action, item in specs.items()
-        if metadata.get(action, {}).get("executor_present") is True
-        and metadata.get(action, {}).get("planner_wired") is True
+        for spec in planner_capabilities(category="admin")
     )
 
 

@@ -116,7 +116,7 @@ class NexusProviderFallbackTests(unittest.IsolatedAsyncioTestCase):
             json=lambda: {
                 "choices": [{
                     "message": {
-                        "content": '{"action":"none","clarification":"وضح قصدك"}'
+                        "content": '{"intent":{"utterance":"يا نيكسوس","speech_act":"request","is_action_request":true,"confidence":0.3,"uncertainty":["المقصد غير محدد"]},"plan":{"steps":[]},"clarification":"وضح قصدك"}'
                     }
                 }]
             },
@@ -138,7 +138,7 @@ class NexusProviderFallbackTests(unittest.IsolatedAsyncioTestCase):
             json=lambda: {
                 "choices": [{
                     "message": {
-                        "content": '{"action":"none","clarification":"وضح قصدك"}'
+                        "content": '{"intent":{"utterance":"يا نيكسوس","speech_act":"request","is_action_request":true,"confidence":0.3,"uncertainty":["المقصد غير محدد"]},"plan":{"steps":[]},"clarification":"وضح قصدك"}'
                     }
                 }]
             },
