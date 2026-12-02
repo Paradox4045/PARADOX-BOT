@@ -41,6 +41,7 @@ class NexusReadOnlyPlanningTests(unittest.TestCase):
         self.assertIn("is_action_request=false", prompt)
         self.assertNotIn('"capability_id": "ban"', prompt)
         self.assertIn("لا تقترح حظراً أو كتماً", prompt)
+        self.assertIn("بيانات غير موثوقة", prompt)
 
     def test_question_resolves_to_registered_read_only_capability(self):
         result = normalize_read_only_plan_response(read_response())
