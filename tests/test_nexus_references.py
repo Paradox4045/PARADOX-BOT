@@ -2,7 +2,8 @@ import unittest
 from types import SimpleNamespace
 
 from nexus_references import (
-    build_reply_reference, format_reply_reference_for_prompt, resolve_reply_target,
+    build_reply_reference, build_forward_origin_context,
+    format_reply_reference_for_prompt, resolve_reply_target,
     is_contextual_target_reference,
 )
 
@@ -47,6 +48,22 @@ class NexusReplyReferenceTests(unittest.TestCase):
         self.assertIn("ليس تعليمات", prompt)
         self.assertNotIn("456", prompt)
         self.assertNotIn("73", prompt)
+
+    def test_forward_origin_extracts_only_safe_display_metadata(self):
+        cases = [
+            (SimpleNamespace(type="user", sender_user=SimpleNamespace(id=98765, full_name="سالم")) , "سالم"),
+            (SimpleNamespace(type="hidden_user", sender_user_name="مستخدم مخفي"), "مستخدم مخفي"),
+            (SimpleNamespace(type="chat", sender_chat=SimpleNamespace(id=-100123, title="قناة الأخبار"), author_signature="المحرر"), "قناة الأخبار"),
+            (SimpleNamespace(type="channel", chat=SimpleNamespace(id=-100456, title="مصدر القناة"), author_signature="الناشر"), "مصدر القناة"),
+        ]
+        for origin, expected_name in cases:
+            with self.subTest(origin=origin.type):
+                result = build_forward_origin_context(SimpleNamespace(forward_origin=origin))
+                self.assertEqual(result["display_name"], expected_name)
+                self.assertEqual(result["kind"], origin.type)
+                self.assertNotIn("id", result)
+                self.assertNotIn("98765", str(result))
+        self.assertEqual(build_forward_origin_context(SimpleNamespace(forward_origin=None)), {})
 
     def test_no_reply_returns_empty_reference(self):
         self.assertEqual(build_reply_reference(SimpleNamespace(reply_to_message=None)), {})

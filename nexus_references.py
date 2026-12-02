@@ -16,6 +16,47 @@ def is_contextual_target_reference(value: str) -> bool:
     return bool(re.fullmatch(r"(?:speaker_(?:[1-9]|[1-9][0-9])|last_speaker|previous_speaker)", requested))
 
 
+def build_forward_origin_context(message: Any) -> dict[str, str]:
+    """Describe forwarded provenance without treating the original source as a group member."""
+    origin = getattr(message, "forward_origin", None)
+    if origin is None:
+        return {}
+
+    origin_type = getattr(origin, "type", "unknown")
+    origin_type = str(getattr(origin_type, "value", origin_type) or "unknown").casefold()
+    display_name = ""
+    author_signature = ""
+
+    if origin_type == "user":
+        sender = getattr(origin, "sender_user", None)
+        display_name = str(getattr(sender, "full_name", "") or "").strip()
+    elif origin_type == "hidden_user":
+        display_name = str(getattr(origin, "sender_user_name", "") or "").strip()
+    elif origin_type == "chat":
+        sender_chat = getattr(origin, "sender_chat", None)
+        display_name = str(
+            getattr(sender_chat, "title", None)
+            or getattr(sender_chat, "full_name", None)
+            or ""
+        ).strip()
+        author_signature = str(getattr(origin, "author_signature", "") or "").strip()
+    elif origin_type == "channel":
+        sender_chat = getattr(origin, "chat", None)
+        display_name = str(
+            getattr(sender_chat, "title", None)
+            or getattr(sender_chat, "full_name", None)
+            or ""
+        ).strip()
+        author_signature = str(getattr(origin, "author_signature", "") or "").strip()
+
+    clean = lambda value: " ".join(str(value or "").split())[:100]
+    return {
+        "kind": origin_type[:30],
+        "display_name": clean(display_name),
+        "author_signature": clean(author_signature),
+    }
+
+
 def build_reply_reference(message: Any) -> dict[str, Any]:
     """Extract a bounded, trusted reference from the message being replied to."""
     reply = getattr(message, "reply_to_message", None)
@@ -137,6 +178,13 @@ def build_group_context_window(
             "reply_to_message_id": parent_id,
             "user_id": str(item.get("user_id") or ""),
         }
+        forwarded = item.get("forward_origin")
+        if isinstance(forwarded, Mapping):
+            record["forward_origin"] = {
+                "kind": str(forwarded.get("kind") or "unknown")[:30],
+                "display_name": " ".join(str(forwarded.get("display_name") or "").split())[:100],
+                "author_signature": " ".join(str(forwarded.get("author_signature") or "").split())[:100],
+            }
         records.append(record)
         if message_id is not None:
             by_message_id[message_id] = len(records) - 1
@@ -155,14 +203,18 @@ def build_group_context_window(
         first_index = by_message_id.get(parent_id)
         if first_index is None:
             sender = getattr(reply, "from_user", None)
-            synthetic.append({
+            synthetic_record = {
                 "name": str(getattr(sender, "full_name", "") or "عضو")[:60],
                 "text": str(getattr(reply, "text", None) or getattr(reply, "caption", None) or "")[:300],
                 "user_id": str(getattr(sender, "id", "") or ""),
                 "message_id": parent_id,
                 "reply_to_message_id": None,
                 "relation": "direct_reply",
-            })
+            }
+            forwarded = build_forward_origin_context(reply)
+            if forwarded:
+                synthetic_record["forward_origin"] = forwarded
+            synthetic.append(synthetic_record)
         else:
             # The immediate reply is already supplied separately as reply_context.
             visited = {parent_id}
@@ -183,7 +235,11 @@ def build_group_context_window(
     ]
     if not include_identity:
         return [
-            {"name": item["name"], "text": item["text"], "relation": item.get("relation", "recent")}
+            {
+                "name": item["name"], "text": item["text"],
+                "relation": item.get("relation", "recent"),
+                **({"forward_origin": item["forward_origin"]} if item.get("forward_origin") else {}),
+            }
             for item in ordered if item.get("text")
         ]
 
@@ -211,6 +267,7 @@ def build_group_context_window(
             "message_id": item.get("message_id"),
             "reply_to_message_id": item.get("reply_to_message_id"),
             "relation": item.get("relation", "recent"),
+            **({"forward_origin": item["forward_origin"]} if item.get("forward_origin") else {}),
         })
 
     # Resolve reply ancestry to aliases locally; numeric Telegram IDs never enter prompt text.
@@ -241,6 +298,14 @@ def format_group_context_window(records: list[Mapping[str, Any]]) -> str:
         parent_alias = str(item.get("reply_to_speaker_ref") or "").strip()
         if re.fullmatch(r"speaker_(?:[1-9]|[1-9][0-9])", parent_alias):
             prefix += f"[رد على {parent_alias}]"
+        forwarded = item.get("forward_origin")
+        if isinstance(forwarded, Mapping):
+            source_name = str(forwarded.get("display_name") or "مصدر غير معروف")[:100]
+            signature = str(forwarded.get("author_signature") or "")[:100]
+            prefix += f"[محتوى مُعاد توجيهه من مصدر خارجي: {source_name}"
+            if signature:
+                prefix += f"؛ التوقيع: {signature}"
+            prefix += "؛ المصدر ليس عضواً موثوقاً في المجموعة]"
         relation = str(item.get("relation") or "")
         if relation == "reply_ancestor":
             prefix += "[سياق أقدم مرتبط بسلسلة رد]"
