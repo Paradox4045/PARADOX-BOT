@@ -219,3 +219,37 @@ def parse_chat_permission_request(text: str) -> dict[str, bool] | None:
 
     return changes or None
 
+
+
+def is_non_action_permission_utterance(text: str) -> bool:
+    """Identify permission-related questions, quotations, hypotheticals or negations.
+
+    The caller must not send these through the LLM admin planner, since doing
+    so could turn a non-command into a proposal.
+    """
+    import re
+
+    value = _normalize_permission_request_text(text)
+    if not value:
+        return False
+    mentions_permission = any(
+        re.search(r"(?<!\\w)و?" + re.escape(alias) + r"(?!\\w)", value)
+        for aliases in _PERMISSION_ALIASES.values()
+        for alias in aliases
+    )
+    if not mentions_permission:
+        return False
+    return bool(
+        "؟" in value
+        or "?" in value
+        or any(value.startswith(prefix) for prefix in _QUESTION_OR_HYPOTHETICAL)
+        or re.search(
+            r"(?:^|[،\\s])(?:هل|شلون|كيف|ممكن|شنو رأيك|اذا|لو|يمكن|افترض)\\b",
+            value,
+        )
+        or any(mark in value for mark in ('"', "'", "«", "»", "“", "”", "‘", "’", "\`"))
+        or re.search(
+            r"(?:^|\\s)(?:لا تمنع|لا تحظر|لا توقف|لا توقفون|لا تغير|لا تعدل|مو قصدي امنع)",
+            value,
+        )
+    )
