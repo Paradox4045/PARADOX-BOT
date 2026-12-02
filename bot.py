@@ -8501,12 +8501,8 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text, *, read_only=False):
     reply = message.reply_to_message
     reply_line = ""
     if read_only:
-        # Read-only questions need context, not member identities or account IDs.
-        lines = [
-            str(item.get("text", ""))[:260]
-            for item in history[-8:]
-            if isinstance(item, dict) and item.get("text")
-        ] if isinstance(history, list) else []
+        # Current read-only tools need no group history; avoid sending unrelated chat data.
+        lines = []
         if reply:
             reply_line = f"رسالة سابقة ذات صلة: {str(reply.text or reply.caption or '')[:300]}"
     elif reply:
