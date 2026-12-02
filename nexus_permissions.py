@@ -145,6 +145,8 @@ def parse_chat_permission_request(text: str) -> dict[str, bool] | None:
     # be converted into a pending administrative proposal.
     if any(value.startswith(prefix) for prefix in _QUESTION_OR_HYPOTHETICAL):
         return None
+    if re.search(r"(?:^|[،\\s])(?:هل|شلون|كيف|ممكن|شنو رأيك|اذا|لو|يمكن|افترض)\\b", value):
+        return None
     if "؟" in value or "?" in value:
         return None
     if any(mark in value for mark in ('"', "'", "«", "»", "“", "”", "‘", "’", "`")):
