@@ -52,6 +52,14 @@ class NexusChatPermissionTests(unittest.TestCase):
         )
 
 
+    def test_other_messages_label_discloses_combined_telegram_scope(self):
+        summary = describe_chat_permission_changes({"can_send_other_messages": False})
+        self.assertEqual(
+            summary,
+            "الملصقات والصور المتحركة والألعاب واستخدام البوتات المضمنة (صلاحية موحّدة): المنع",
+        )
+
+
     def test_compound_iraqi_request_parses_only_explicit_changes(self):
         self.assertEqual(
             parse_chat_permission_request(

@@ -32,7 +32,7 @@ _PERMISSION_LABELS = {
     "can_send_video_notes": "رسائل الفيديو الدائرية",
     "can_send_voice_notes": "الرسائل الصوتية",
     "can_send_polls": "الاستطلاعات",
-    "can_send_other_messages": "الملصقات والرسائل الأخرى",
+    "can_send_other_messages": "الملصقات والصور المتحركة والألعاب واستخدام البوتات المضمنة (صلاحية موحّدة)",
     "can_add_web_page_previews": "معاينات الروابط",
     "can_change_info": "تغيير معلومات المجموعة",
     "can_invite_users": "دعوة الأعضاء",
