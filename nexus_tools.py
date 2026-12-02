@@ -76,6 +76,44 @@ def _read_music_status(context: Mapping[str, Any]) -> str:
     )
 
 
+def _protection_status_requested(text: str) -> bool:
+    normalized = normalize_tool_text(text)
+    protection_terms = (
+        "حمايه", "الحمايه", "حماية", "الحماية", "سبام", "اغراق",
+        "روابط", "كلمات مسيئه", "البوتات", "هجمات الانضمام",
+    )
+    inspect_terms = (
+        "شغال", "شغاله", "مفعل", "مفعله", "حاله", "وضع", "اعدادات",
+        "تاكد", "تحقق", "افحص", "شنو", "شلون",
+    )
+    return any(term in normalized for term in protection_terms) and any(
+        term in normalized for term in inspect_terms
+    )
+
+
+def _read_protection_status(context: Mapping[str, Any]) -> str:
+    settings = context.get("group_settings")
+    if not isinstance(settings, Mapping):
+        raise ValueError("Group settings are unavailable")
+    locks = settings.get("locks", {})
+    if not isinstance(locks, Mapping):
+        locks = {}
+    flags = (
+        ("الحماية العامة", settings.get("protection_enabled", True)),
+        ("حماية الكلمات المسيئة", settings.get("bad_words_enabled", True)),
+        ("مراقبة دخول البوتات", settings.get("bot_join_monitor", True)),
+        ("حماية هجمات الانضمام", settings.get("raid_protection_enabled", True)),
+        ("منع الإغراق والتكرار", locks.get("spam", True)),
+        ("منع الروابط", locks.get("links", True)),
+    )
+    lines = ["حالة الحماية الحالية بهذه المجموعة:"]
+    for label, enabled in flags:
+        lines.append(f"{'🟢 مفعّل' if bool(enabled) else '🔴 متوقف'} — {label}")
+    if not bool(settings.get("protection_enabled", True)):
+        lines.append("تنبيه: الحماية العامة متوقفة، لذلك لا تعتبر بقية المفاتيح دليلاً على عمل الحماية فعلياً.")
+    return "\n".join(lines)
+
+
 def registered_admin_action_tool_specs() -> tuple[AdminActionToolSpec, ...]:
     """Expose planner gates from the canonical shared capability registry."""
     from nexus_cognition import planner_capabilities
@@ -149,6 +187,13 @@ ENGINE.register(ToolSpec(
     description="Read the actual music-search setting for the current Telegram group",
     matches=_music_status_requested,
     execute=_read_music_status,
+    read_only=True,
+))
+ENGINE.register(ToolSpec(
+    name="group.protection.status",
+    description="Read actual group protection, anti-spam, link, bad-word, bot-join and raid-protection settings",
+    matches=_protection_status_requested,
+    execute=_read_protection_status,
     read_only=True,
 ))
 
