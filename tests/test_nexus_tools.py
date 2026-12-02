@@ -62,7 +62,7 @@ class NexusToolEngineTests(unittest.TestCase):
 
     def test_all_existing_admin_actions_have_registered_tool_adapters(self):
         specs = {item.action: item for item in registered_admin_action_tool_specs()}
-        expected = {"mute", "unmute", "ban", "delete_last", "emergency_on", "emergency_off"}
+        expected = {"mute", "unmute", "ban", "delete_last", "emergency_on", "emergency_off", "set_chat_permissions"}
         self.assertEqual(set(specs), expected)
         self.assertEqual(allowed_admin_actions(), expected)
         self.assertTrue(all(item.approval_required for item in specs.values()))
@@ -76,8 +76,15 @@ class NexusToolEngineTests(unittest.TestCase):
         self.assertTrue(tool.approval_required)
         self.assertFalse(hasattr(tool, "execute"))
 
-    def test_unregistered_or_unimplemented_action_has_no_tool(self):
-        self.assertIsNone(get_admin_action_tool("set_chat_permissions"))
+    def test_group_permission_tool_is_high_risk_and_requires_approval(self):
+        tool = get_admin_action_tool("set_chat_permissions")
+        self.assertIsNotNone(tool)
+        self.assertEqual(tool.risk, "high")
+        self.assertFalse(tool.requires_target)
+        self.assertTrue(tool.approval_required)
+        self.assertFalse(hasattr(tool, "execute"))
+
+    def test_unimplemented_slow_mode_has_no_tool(self):
         self.assertIsNone(get_admin_action_tool("slow_mode"))
 
 

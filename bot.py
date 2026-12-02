@@ -26,6 +26,11 @@ from nexus_brain import (
     build_admin_intent_prompt, build_cognitive_guidance,
 )
 from nexus_tools import dispatch_read_only_tool
+from nexus_permissions import (
+    normalize_chat_permission_changes,
+    merge_chat_permission_values,
+    describe_chat_permission_changes,
+)
 from nexus_capability_audit import build_live_capability_report
 
 from telegram import (
@@ -8414,10 +8419,10 @@ def _nexus_owner_request_is_negated(text):
     """Reject explicit negative/denial phrasing before any admin action is proposed."""
     value = " ".join(normalize_game_text(text or "").split())
     negative_patterns = (
-        r"(?:^|\s)لا\s+(?:تكتم|تحظر|تحذف|تمسح|تسكت|تمنع|تفعل|تشغل|توقف|تنفذ|تقيّد|تقيد)",
-        r"(?:^|\s)مو\s+(?:تكتم|تحظر|تحذف|تمسح|تسكت|تمنع|تفعل|تشغل|توقف|تنفذ|تقيّد|تقيد)",
-        r"(?:^|\s)ما\s+(?:اريدك|اريد|تريد|تريدني)\s+(?:تكتم|تحظر|تحذف|تمسح|تسكت|تمنع|تفعل|تشغل|توقف|تنفذ)",
-        r"(?:^|\s)لا\s+(?:اريدك|اريد منك|اريد منج|اريد)\s+(?:ان\s+)?(?:تكتم|تحظر|تحذف|تمسح|تسكت|تمنع|تفعل|تشغل|توقف|تنفذ)",
+        r"(?:^|\s)لا\s+(?:تكتم|تحظر|تحذف|تمسح|تسكت|تمنع|تفعل|تشغل|توقف|تنفذ|تقيّد|تقيد|تفتح|تغير|تعدل|ترجع)",
+        r"(?:^|\s)مو\s+(?:تكتم|تحظر|تحذف|تمسح|تسكت|تمنع|تفعل|تشغل|توقف|تنفذ|تقيّد|تقيد|تفتح|تغير|تعدل|ترجع)",
+        r"(?:^|\s)ما\s+(?:اريدك|اريد|تريد|تريدني)\s+(?:تكتم|تحظر|تحذف|تمسح|تسكت|تمنع|تفعل|تشغل|توقف|تنفذ|تفتح|تغير|تعدل)",
+        r"(?:^|\s)لا\s+(?:اريدك|اريد منك|اريد منج|اريد)\s+(?:ان\s+)?(?:تكتم|تحظر|تحذف|تمسح|تسكت|تمنع|تفعل|تشغل|توقف|تنفذ|تفتح|تغير|تعدل)",
         r"(?:^|\s)(?:لا تسوي|لا تعمل|لا تنفذ|بدون تنفيذ|لا اريد تنفيذ)",
     )
     return any(re.search(pattern, value) for pattern in negative_patterns)
@@ -8571,6 +8576,12 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text):
             raise ValueError("Owner intent response contains an invalid mute duration")
         parsed["action"] = parsed_action
         parsed["duration_seconds"] = parsed_duration
+        if parsed_action == "set_chat_permissions":
+            parsed["permissions"] = normalize_chat_permission_changes(
+                parsed.get("permissions")
+            )
+        else:
+            parsed["permissions"] = {}
         return json.dumps(parsed, ensure_ascii=False)
 
     async def gemini_text():
@@ -8600,6 +8611,9 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text):
             "target_name": str(plan.get("target_name", "")).strip()[:100],
             "duration": duration,
             "clarification": str(plan.get("clarification", "")).strip()[:300],
+            "permission_changes": normalize_chat_permission_changes(
+                plan.get("permissions")
+            ) if action == "set_chat_permissions" else {},
         }
     except Exception as error:
         logger.warning("NEXUS owner intent analysis unavailable: %s", type(error).__name__)
@@ -8625,7 +8639,7 @@ async def nexus_owner_command_brain(update, context):
         return False
     # Avoid an extra Gemini request for ordinary owner conversation. Only invoke
     # the intent model when the message actually contains an administrative verb.
-    if not re.search(r"(?:كتم|اسكت|منع|حظر|اطرد|باند|احذف|امسح|طوارئ|تقييد|فك الكتم|الغاء الكتم)", normalized_raw):
+    if not re.search(r"(?:كتم|اسكت|منع|حظر|اطرد|باند|احذف|امسح|طوارئ|تقييد|فك الكتم|الغاء الكتم|اسمح|افتح|السماح|صلاحيات|صور|فيديو|ملفات|روابط|ملصقات|الارسال|الكتابة|الرسائل)", normalized_raw):
         return False
 
     intent = await _nexus_owner_ai_plan(message, chat.id, raw)
@@ -8720,6 +8734,28 @@ async def nexus_owner_command_brain(update, context):
             return True
         target_id = int(candidates[0]["id"])
         target_name = str(candidates[0].get("name") or "آخر رسالة")
+    elif action == "set_chat_permissions":
+        try:
+            permission_changes = normalize_chat_permission_changes(
+                intent.get("permission_changes")
+            )
+        except ValueError:
+            await message.reply_text(
+                "حدد نوع الإرسال المطلوب تغييره بوضوح، مثل الصور أو الفيديو أو الرسائل النصية."
+            )
+            return True
+        bot_member = await context.bot.get_chat_member(chat.id, context.bot.id)
+        if (
+            bot_member.status not in ("administrator", "creator")
+            or (
+                bot_member.status != "creator"
+                and not getattr(bot_member, "can_restrict_members", False)
+            )
+        ):
+            await message.reply_text(
+                "ما أگدر أغيّر صلاحيات المجموعة؛ البوت يحتاج صلاحية تقييد الأعضاء."
+            )
+            return True
     elif action not in ("emergency_on", "emergency_off"):
         return False
 
@@ -8734,6 +8770,10 @@ async def nexus_owner_command_brain(update, context):
         label = f"حذف آخر رسالة أرسلها {target_name} (رسالة رقم {target_id})"
     elif action == "emergency_on":
         label = "تفعيل وضع الطوارئ لهذه المجموعة"
+    elif action == "set_chat_permissions":
+        label = "تغيير صلاحيات الأعضاء: " + describe_chat_permission_changes(
+            permission_changes
+        )
     else:
         label = "إيقاف وضع الطوارئ لهذه المجموعة"
     request_key = str(message.message_id)
@@ -8741,13 +8781,18 @@ async def nexus_owner_command_brain(update, context):
     pending_map[request_key] = {
         "chat_id": chat.id, "owner_id": user.id, "target_id": target_id,
         "target_name": target_name, "action": action, "duration": duration,
+        "permission_changes": permission_changes if action == "set_chat_permissions" else {},
         "created": int(time.time()), "source_message_id": message.message_id,
         "summary": label,
     }
     save_data()
+    if action == "set_chat_permissions":
+        proposal_details = f"• التغييرات المطلوبة: {describe_chat_permission_changes(permission_changes)}"
+    else:
+        proposal_details = f"• العضو: {target_name} (ID: {target_id})"
     sent = await message.reply_text(
         "🧠 هذا اللي فهمته من طلبك:\n\n"
-        f"• الإجراء: {label}\n• العضو: {target_name} (ID: {target_id})\n\n"
+        f"• الإجراء: {label}\n{proposal_details}\n\n"
         "ما راح أنفّذ إلا بعد موافقة مالك هذه المجموعة.\n"
         "للتنفيذ اكتب: موافق\nللإلغاء اكتب: أرفض"
     )
@@ -8843,6 +8888,36 @@ async def execute_nexus_owner_action(chat_id, pending, context, actor):
         )
         info["message_history"] = list(group_message_history[chat_id])
         log_action(chat_id, actor, f"حذف رسالة نيكسوس رقم {message_id}")
+        save_data()
+        return
+
+    if action == "set_chat_permissions":
+        bot_member = await context.bot.get_chat_member(chat_id, context.bot.id)
+        if (
+            bot_member.status not in ("administrator", "creator")
+            or (
+                bot_member.status != "creator"
+                and not getattr(bot_member, "can_restrict_members", False)
+            )
+        ):
+            raise TelegramError("Bot cannot change default group permissions")
+
+        changes = normalize_chat_permission_changes(
+            pending.get("permission_changes")
+        )
+        chat = await context.bot.get_chat(chat_id)
+        merged_permissions = merge_chat_permission_values(
+            getattr(chat, "permissions", None), changes
+        )
+        await context.bot.set_chat_permissions(
+            chat_id=chat_id,
+            permissions=ChatPermissions(**merged_permissions),
+            use_independent_chat_permissions=True,
+        )
+        log_action(
+            chat_id, actor,
+            "تغيير صلاحيات المجموعة: " + describe_chat_permission_changes(changes),
+        )
         save_data()
         return
 

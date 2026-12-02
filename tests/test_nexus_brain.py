@@ -14,13 +14,15 @@ class NexusBrainTests(unittest.TestCase):
         actions = allowed_admin_actions()
         self.assertEqual(
             actions,
-            {"mute", "unmute", "ban", "delete_last", "emergency_on", "emergency_off"},
+            {"mute", "unmute", "ban", "delete_last", "emergency_on", "emergency_off", "set_chat_permissions"},
         )
         self.assertIn("emergency_on", admin_capability_manifest())
 
     def test_prompt_schema_is_generated_from_registry(self):
         prompt = build_admin_intent_prompt(["عضو: هلا"], "", "يا نيكسوس فعل الطوارئ")
         self.assertIn("emergency_on", prompt)
+        self.assertIn("set_chat_permissions", prompt)
+        self.assertIn("permissions", prompt)
         self.assertIn("القدرات الإدارية المتاحة حالياً", prompt)
         self.assertIn("لا تنفذ شيئاً", prompt)
 

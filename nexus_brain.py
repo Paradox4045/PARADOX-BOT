@@ -49,6 +49,18 @@ _ADMIN_CAPABILITIES = {
         "target": False,
         "risk": "medium",
     },
+    "set_chat_permissions": {
+        "description": "تغيير صلاحيات الإرسال الافتراضية للأعضاء مع الحفاظ على بقية الصلاحيات",
+        "examples": [
+            "امنع الأعضاء من إرسال الصور",
+            "لا تسمح بإرسال الصور",
+            "اسمح بإرسال الفيديو",
+            "أوقف إرسال الملصقات",
+            "افتح إرسال الرسائل النصية",
+        ],
+        "target": False,
+        "risk": "high",
+    },
 }
 
 
@@ -114,6 +126,7 @@ def build_admin_intent_prompt(context_lines, reply_line: str, request_text: str)
             "duration_seconds": 3600,
             "clarification": "",
             "summary": "",
+            "permissions": {"can_send_photos": False},
         }, ensure_ascii=False)
         + ".\n"
         "القدرات الإدارية المتاحة حالياً (لا تقترح غيرها):\n"
@@ -122,10 +135,14 @@ def build_admin_intent_prompt(context_lines, reply_line: str, request_text: str)
         "إذا كان المقصود أو الشخص غير واضح ضمن طلب إداري، action=none واكتب سؤال توضيح باللهجة العراقية. "
         "إذا كانت الرسالة سوالف عادية أو سؤالاً لنيكسوس، اجعل clarification فارغاً. "
         "افهم العبارات السياقية من الحوار السابق لكن لا تخمّن. "
-        "قاعدة أمان حاسمة: إذا احتوى طلب المالك على نفي أو منع أو سؤال أو احتمال أو اقتباس "
+        "قاعدة أمان حاسمة: إذا احتوى طلب المالك على نفي صريح أو سؤال أو احتمال أو اقتباس "
         "مثل (لا تكتم، لا تحظر، لا تحذف، شلون أحظر، لا أريدك تنفذ)، فلا تقترح أي إجراء إداري "
         "واجعل action=none وclarification فارغاً. "
+        "انتبه: صيغة الأمر 'لا تسمح بإرسال الصور' تعني منع الصور وهي طلب مباشر، أما 'لا تمنع إرسال الصور' فهي نفي للمنع ولا تنفذها. "
         "لا تعتبر ذكر فعل إداري وحده أمراً بالتنفيذ؛ يجب أن يكون طلباً مباشراً واضحاً بصيغة أمر. "
+        "في set_chat_permissions املأ permissions بقيم true/false للحقول التي طلب المالك تغييرها صراحةً فقط، "
+        "ولا تخمّن أي نوع إرسال آخر أو تغيّر حقولاً لم يذكرها. إذا قال افتح الإرسال أو امنع الإرسال بصورة عامة "
+        "وكان المقصود غير محدد، اجعل action=none واطلب تحديد النوع. "
         "لا تنفذ شيئاً؛ هذا اقتراح سيعرض على مالك المجموعة للموافقة.\n\n"
         "سياق المجموعة:\n" + ("\n".join(context_lines) or "لا يوجد سياق محفوظ")
         + reply_line + "\nطلب المالك: " + str(request_text)[:700]
@@ -173,8 +190,8 @@ _CAPABILITY_AUDIT_METADATA = {
     "set_chat_permissions": {
         "api_method": "setChatPermissions", "api_supported": True,
         "api_required": True, "required_rights": ("can_restrict_members",),
-        "executor_present": False, "planner_wired": False,
-        "description": "مدعوم من Bot API لكنه غير مربوط بمنفّذ داخل المشروع.",
+        "executor_present": True, "planner_wired": True,
+        "description": "تغيير صلاحيات الإرسال الافتراضية للأعضاء مع الحفاظ على الحقول غير المطلوبة.",
         "risk": "high",
     },
     "slow_mode": {

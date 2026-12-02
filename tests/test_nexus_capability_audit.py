@@ -19,21 +19,25 @@ class CapabilityAuditTests(unittest.TestCase):
     def test_registry_distinguishes_api_from_implementation(self):
         rows = {row["id"]: row for row in build_static_capability_registry()}
         self.assertTrue(rows["set_chat_permissions"]["api_supported"])
-        self.assertFalse(rows["set_chat_permissions"]["executor_present"])
-        self.assertFalse(rows["set_chat_permissions"]["planner_wired"])
+        self.assertTrue(rows["set_chat_permissions"]["executor_present"])
+        self.assertTrue(rows["set_chat_permissions"]["planner_wired"])
+        self.assertTrue(rows["set_chat_permissions"]["tool_wired"])
+        self.assertEqual(
+            rows["set_chat_permissions"]["required_rights"],
+            ["can_restrict_members"],
+        )
         self.assertFalse(rows["slow_mode"]["api_supported"])
         self.assertFalse(rows["slow_mode"]["executor_present"])
 
     def test_existing_admin_actions_are_registered_as_approval_gated_tools(self):
         rows = {row["id"]: row for row in build_static_capability_registry()}
-        expected = {"mute", "unmute", "ban", "delete_last", "emergency_on", "emergency_off"}
+        expected = {"mute", "unmute", "ban", "delete_last", "emergency_on", "emergency_off", "set_chat_permissions"}
         for action in expected:
             self.assertTrue(rows[action]["executor_present"])
             self.assertTrue(rows[action]["planner_wired"])
             self.assertTrue(rows[action]["tool_wired"])
             self.assertTrue(rows[action]["approval_required"])
             self.assertEqual(rows[action]["tool_name"], f"group.admin.{action}")
-        self.assertFalse(rows["set_chat_permissions"]["tool_wired"])
         self.assertFalse(rows["slow_mode"]["tool_wired"])
 
     def test_internal_emergency_actions_do_not_claim_telegram_api_support(self):
