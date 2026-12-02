@@ -1,6 +1,12 @@
 import unittest
 
-from nexus_tools import dispatch_read_only_tool, normalize_tool_text
+from nexus_tools import (
+    dispatch_read_only_tool,
+    normalize_tool_text,
+    registered_admin_action_tool_specs,
+    get_admin_action_tool,
+)
+from nexus_brain import allowed_admin_actions
 
 
 class NexusToolEngineTests(unittest.TestCase):
@@ -53,6 +59,26 @@ class NexusToolEngineTests(unittest.TestCase):
             group_settings={"youtube_enabled": True},
         )
         self.assertIsNone(result)
+
+    def test_all_existing_admin_actions_have_registered_tool_adapters(self):
+        specs = {item.action: item for item in registered_admin_action_tool_specs()}
+        expected = {"mute", "unmute", "ban", "delete_last", "emergency_on", "emergency_off"}
+        self.assertEqual(set(specs), expected)
+        self.assertEqual(allowed_admin_actions(), expected)
+        self.assertTrue(all(item.approval_required for item in specs.values()))
+        self.assertTrue(all(item.name == f"group.admin.{item.action}" for item in specs.values()))
+
+    def test_admin_tool_adapter_is_a_gate_not_an_executor(self):
+        tool = get_admin_action_tool("ban")
+        self.assertIsNotNone(tool)
+        self.assertEqual(tool.risk, "high")
+        self.assertTrue(tool.requires_target)
+        self.assertTrue(tool.approval_required)
+        self.assertFalse(hasattr(tool, "execute"))
+
+    def test_unregistered_or_unimplemented_action_has_no_tool(self):
+        self.assertIsNone(get_admin_action_tool("set_chat_permissions"))
+        self.assertIsNone(get_admin_action_tool("slow_mode"))
 
 
 if __name__ == "__main__":
