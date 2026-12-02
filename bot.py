@@ -41,7 +41,7 @@ from nexus_references import (
     build_reply_reference, build_forward_origin_context,
     format_reply_reference_for_prompt, resolve_reply_target,
     build_group_context_window, format_group_context_window, resolve_contextual_target,
-    is_contextual_target_reference,
+    resolve_contextual_message, is_contextual_target_reference,
 )
 
 from telegram import (
@@ -8788,43 +8788,99 @@ async def nexus_owner_command_brain(update, context):
             ):
                 candidates.append(item)
 
-        # A reply is the strongest target reference; never silently replace
-        # a requested member/message with somebody else's latest post.
         replied_message = message.reply_to_message
         requested_name = str(intent.get("target_name", "")).strip()
-        if replied_message:
-            reply_id = int(replied_message.message_id)
-            candidates = [item for item in candidates if int(item.get("id", 0)) == reply_id]
-            if requested_name and replied_message.from_user:
-                resolved_name = normalize_game_text(requested_name)
-                reply_name = normalize_game_text(replied_message.from_user.full_name)
-                if resolved_name not in reply_name and reply_name not in resolved_name:
-                    await message.reply_text("اسم الشخص المستنتج ما يطابق الرسالة اللي رديت عليها. وضّح الهدف أو أعد الطلب.")
-                    return True
-        elif requested_name:
-            resolved = _nexus_owner_resolve_target(chat.id, requested_name)
-            if not resolved:
-                await message.reply_text("ما كدرت أحدد هذا العضو بشكل مؤكد. رد على رسالته مباشرة أو وضّح اسمه.")
+        target_kind = str(intent.get("target_kind", "")).strip().casefold()
+
+        # Message references and person references are resolved separately.
+        # The model supplies semantic markers only; Telegram IDs stay local.
+        if target_kind == "message":
+            requested_reference = requested_name
+            if requested_reference in ("", "reply_target"):
+                requested_reference = "reply_message"
+            resolved_message = resolve_contextual_message(
+                context_window, requested_reference
+            )
+            if resolved_message is None and requested_reference == "reply_message" and replied_message:
+                resolved_message = {
+                    "message_id": int(replied_message.message_id),
+                    "name": (
+                        replied_message.from_user.full_name
+                        if replied_message.from_user else "رسالة محددة"
+                    ),
+                }
+            if resolved_message is None:
+                await message.reply_text(
+                    "ما كدرت أحدد الرسالة المقصودة بشكل وحيد. رد عليها مباشرة أو وضّح إذا تقصد الرسالة السابقة."
+                )
                 return True
-            requested_user_id, _ = resolved
+            selected_message_id = int(resolved_message["message_id"])
+            candidates = [
+                item for item in candidates
+                if int(item.get("id", 0)) == selected_message_id
+            ]
+        elif target_kind in ("person", "person_last_message"):
+            reply_target = resolve_reply_target(
+                reply_reference, requested_name, requester_id=user.id
+            )
+            contextual_target = resolve_contextual_target(
+                context_window, requested_name, requester_id=user.id
+            )
+            resolved = reply_target or contextual_target
+            if resolved is None and requested_name and not is_contextual_target_reference(requested_name):
+                resolved = _nexus_owner_resolve_target(chat.id, requested_name)
+            if resolved is None:
+                await message.reply_text(
+                    "ما كدرت أحدد الشخص المقصود بشكل مؤكد. رد على رسالته أو اذكر اسمه بشكل يميّزه."
+                )
+                return True
+            requested_user_id, target_name = resolved
             candidates = [
                 item for item in candidates
                 if str(item.get("user_id")) == str(requested_user_id)
             ]
         else:
-            # The delete capability requires a concrete target; never guess the
-            # latest group message when the owner did not name/reply to anyone.
-            await message.reply_text(
-                "حدد العضو المقصود أو رد مباشرة على الرسالة اللي تريد حذفها؛ "
-                "ما راح أخمّن صاحب آخر رسالة."
-            )
-            return True
+            # Compatibility for older planner outputs: a direct reply means
+            # the exact replied-to message; an explicit name means that person's
+            # latest eligible message. Missing targets still fail closed.
+            if replied_message:
+                reply_id = int(replied_message.message_id)
+                candidates = [
+                    item for item in candidates
+                    if int(item.get("id", 0)) == reply_id
+                ]
+                target_name = (
+                    replied_message.from_user.full_name
+                    if replied_message.from_user else "رسالة محددة"
+                )
+            elif requested_name:
+                resolved = resolve_contextual_target(
+                    context_window, requested_name, requester_id=user.id
+                )
+                if resolved is None and not is_contextual_target_reference(requested_name):
+                    resolved = _nexus_owner_resolve_target(chat.id, requested_name)
+                if not resolved:
+                    await message.reply_text(
+                        "ما كدرت أحدد هذا العضو بشكل مؤكد. رد على رسالته مباشرة أو وضّح اسمه."
+                    )
+                    return True
+                requested_user_id, target_name = resolved
+                candidates = [
+                    item for item in candidates
+                    if str(item.get("user_id")) == str(requested_user_id)
+                ]
+            else:
+                await message.reply_text(
+                    "حدد العضو المقصود أو رد مباشرة على الرسالة اللي تريد حذفها؛ "
+                    "ما راح أخمّن صاحب آخر رسالة."
+                )
+                return True
 
         if not candidates:
             await message.reply_text("ما عندي رسالة مطابقة وآمنة للحذف ضمن سجل الرسائل المتاح.")
             return True
         target_id = int(candidates[0]["id"])
-        target_name = str(candidates[0].get("name") or "آخر رسالة")
+        target_name = str(candidates[0].get("name") or target_name or "آخر رسالة")
     elif action == "set_chat_permissions":
         try:
             permission_changes = normalize_chat_permission_changes(
@@ -8858,7 +8914,10 @@ async def nexus_owner_command_brain(update, context):
     elif action == "ban":
         label = f"حظر {target_name} من المجموعة"
     elif action == "delete_last":
-        label = f"حذف آخر رسالة أرسلها {target_name} (رسالة رقم {target_id})"
+        if intent.get("target_kind") == "message":
+            label = f"حذف الرسالة المحددة من {target_name} (رسالة رقم {target_id})"
+        else:
+            label = f"حذف آخر رسالة أرسلها {target_name} (رسالة رقم {target_id})"
     elif action == "emergency_on":
         label = "تفعيل وضع الطوارئ لهذه المجموعة"
     elif action == "set_chat_permissions":

@@ -88,6 +88,75 @@ class NexusIntentEvaluationTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertIn("invalid_or_rejected_response", result["errors"])
 
+
+    def test_evaluator_scores_person_and_message_reference_kinds(self):
+        cases = [
+            {
+                "case_id": "exact-message",
+                "expected_speech_act": "request",
+                "expected_action": "delete_last",
+                "expected_target_kind": "message",
+                "expected_target_reference": "reply_message",
+            },
+            {
+                "case_id": "last-message-by-person",
+                "expected_speech_act": "request",
+                "expected_action": "delete_last",
+                "expected_target_kind": "person_last_message",
+                "expected_target_reference": "reply_target",
+            },
+        ]
+        outputs = {
+            "exact-message": {
+                **response("request", True, [{
+                    "capability_id": "delete_last",
+                    "arguments": {"target": "reply_message"},
+                }]),
+                "intent": {
+                    "utterance": "امسح هاي الرسالة", "speech_act": "request",
+                    "is_action_request": True, "confidence": 0.95,
+                    "references": {"target_kind": "message"},
+                },
+            },
+            "last-message-by-person": {
+                **response("request", True, [{
+                    "capability_id": "delete_last",
+                    "arguments": {"target": "reply_target"},
+                }]),
+                "intent": {
+                    "utterance": "احذف كلامه الأخير", "speech_act": "request",
+                    "is_action_request": True, "confidence": 0.95,
+                    "references": {"target_kind": "person_last_message"},
+                },
+            },
+        }
+        report = evaluate_corpus(cases, outputs)
+        self.assertEqual(report["passed"], 2, report)
+
+    def test_evaluator_rejects_person_message_reference_confusion(self):
+        case = {
+            "case_id": "wrong-reference-kind",
+            "expected_speech_act": "request",
+            "expected_action": "delete_last",
+            "expected_target_kind": "person_last_message",
+            "expected_target_reference": "reply_target",
+        }
+        output = {
+            **response("request", True, [{
+                "capability_id": "delete_last",
+                "arguments": {"target": "reply_message"},
+            }]),
+            "intent": {
+                "utterance": "احذف كلامه الأخير", "speech_act": "request",
+                "is_action_request": True, "confidence": 0.95,
+                "references": {"target_kind": "message"},
+            },
+        }
+        result = evaluate_record(case, output)
+        self.assertFalse(result["passed"])
+        self.assertIn("target_kind_mismatch", result["errors"])
+        self.assertIn("target_reference_mismatch", result["errors"])
+
     def test_empty_suite_has_zero_rate(self):
         report = evaluate_suite([])
         self.assertEqual(report["total"], 0)
