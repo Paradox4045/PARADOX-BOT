@@ -8,6 +8,6 @@ The existing phrase matcher remains available for compatibility until the next i
 
 Run:
 
-\`\`\`bash
+```bash
 python -m unittest discover -s tests -v
-\`\`\`
+```
