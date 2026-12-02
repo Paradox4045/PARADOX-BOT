@@ -51,9 +51,10 @@ class NexusUnifiedIntentContractTests(unittest.TestCase):
             "", "مرجع تيليجرام موثوق: صاحب الرسالة سالم", "كتمه",
             include_admin=True,
         )
-        self.assertIn('references.target=\\"reply_target\\"', prompt)
+        self.assertIn("arguments.target=", prompt)
+        self.assertIn("reply_target", prompt)
         self.assertIn("لا تستنتج أي Telegram user_id أو message_id", prompt)
-        self.assertIn("إذا تعددت الإحالات المحتملة", prompt)
+        self.assertIn("تعددت الإحالات المحتملة", prompt)
 
     def test_question_routes_to_read_only_registry_capability(self):
         result = normalize_unified_intent_response(
