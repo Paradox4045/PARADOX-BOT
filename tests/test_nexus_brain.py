@@ -23,7 +23,7 @@ class NexusBrainTests(unittest.TestCase):
         self.assertIn("emergency_on", prompt)
         self.assertIn("set_chat_permissions", prompt)
         self.assertIn("permissions", prompt)
-        self.assertIn("القدرات الإدارية المتاحة حالياً", prompt)
+        self.assertIn("سجل القدرات المعتمد", prompt)
         self.assertIn("لا تنفذ أي شيء", prompt)
 
     def test_brain_guidance_covers_context_and_uncertainty(self):
