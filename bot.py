@@ -8500,7 +8500,16 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text, *, read_only=False):
             )
     reply = message.reply_to_message
     reply_line = ""
-    if reply:
+    if read_only:
+        # Read-only questions need context, not member identities or account IDs.
+        lines = [
+            str(item.get("text", ""))[:260]
+            for item in history[-8:]
+            if isinstance(item, dict) and item.get("text")
+        ] if isinstance(history, list) else []
+        if reply:
+            reply_line = f"رسالة سابقة ذات صلة: {str(reply.text or reply.caption or '')[:300]}"
+    elif reply:
         reply_user = reply.from_user
         reply_line = (
             f"المالك رد على رسالة {reply_user.full_name if reply_user else 'مجهول'}: "
