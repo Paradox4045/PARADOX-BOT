@@ -102,7 +102,14 @@ class NexusCognitionContractTests(unittest.TestCase):
     def test_plan_validates_capability_specific_arguments(self):
         with self.assertRaises(ValueError):
             validate_action_plan({
-                "steps": [{"capability_id": "mute", "arguments": {"target": "عضو"}}]
+                "steps": [{"capability_id": "mute", "arguments": {"duration_seconds": 3600}}]
+            })
+        with self.assertRaises(ValueError):
+            validate_action_plan({
+                "steps": [{
+                    "capability_id": "mute",
+                    "arguments": {"target": "عضو", "duration_seconds": 0},
+                }]
             })
         with self.assertRaises(ValueError):
             validate_action_plan({
