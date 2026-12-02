@@ -77,7 +77,7 @@ def evaluate_capability_status(
         "live_rights_known": live_known,
         "required_rights": rights,
         "live_rights_ok": rights_ok,
-        "executable_now": bool(api_supported and executor_present and planner_wired and rights_ok is True),
+        "executable_now": bool((api_supported or capability.get("api_required") is False) and executor_present and planner_wired and rights_ok is True),
     }
 
 
@@ -91,12 +91,13 @@ def build_static_capability_registry() -> list[dict[str, Any]]:
     for action, spec in planner.items():
         api_method, required_rights = _ACTION_API.get(action, (None, ()))
         # Emergency mode changes the bot's own group settings, not Telegram API state.
-        api_supported = action in ("emergency_on", "emergency_off") or api_method is not None
+        api_supported = api_method is not None
         rows.append({
             "id": action,
             "description": spec["description"],
             "api_method": api_method,
             "api_supported": api_supported,
+            "api_required": api_method is not None,
             "executor_present": True,
             "planner_wired": True,
             "tool_wired": False,
@@ -111,6 +112,7 @@ def build_static_capability_registry() -> list[dict[str, Any]]:
             "description": item["note"],
             "api_method": item["api_method"],
             "api_supported": item["api_method"] is not None,
+            "api_required": True,
             "executor_present": False,
             "planner_wired": False,
             "tool_wired": False,
@@ -124,7 +126,8 @@ def build_static_capability_registry() -> list[dict[str, Any]]:
             "id": tool.name,
             "description": tool.description,
             "api_method": None,
-            "api_supported": True,
+            "api_supported": False,
+            "api_required": False,
             "executor_present": True,
             "planner_wired": False,
             "tool_wired": bool(tool.read_only and tool.name in tool_names),
