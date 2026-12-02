@@ -118,3 +118,9 @@ def dispatch_read_only_tool(
     return ENGINE.dispatch(
         text, group_id=group_id, group_settings=group_settings
     )
+
+
+
+def registered_tool_specs() -> tuple[ToolSpec, ...]:
+    """Expose registered tool metadata without exposing mutable registry state."""
+    return tuple(ENGINE._tools)
