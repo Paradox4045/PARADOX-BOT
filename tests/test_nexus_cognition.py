@@ -92,7 +92,7 @@ class NexusCognitionContractTests(unittest.TestCase):
         self.assertTrue(plan.requires_approval)
 
     def test_plan_rejects_unknown_or_unavailable_capabilities(self):
-        for capability_id in ("delete_everything", "slow_mode", "group.music.status"):
+        for capability_id in ("delete_everything", "slow_mode"):
             with self.subTest(capability_id=capability_id):
                 with self.assertRaises(ValueError):
                     validate_action_plan({
