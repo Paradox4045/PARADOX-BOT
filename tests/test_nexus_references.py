@@ -29,6 +29,25 @@ class NexusReplyReferenceTests(unittest.TestCase):
         self.assertEqual(reference["sender_name"], "سالم")
         self.assertEqual(reference["text"], "رسالة العضو")
 
+    def test_reply_quote_is_separated_and_marked_as_untrusted_context(self):
+        message = SimpleNamespace(
+            reply_to_message=SimpleNamespace(
+                message_id=73,
+                from_user=SimpleNamespace(id=456, full_name="حيدر", is_bot=False),
+                text="النص الأصلي الكامل", caption=None,
+            ),
+            quote=SimpleNamespace(text="المقطع المحدد", position=4, is_manual=True),
+        )
+        reference = build_reply_reference(message)
+        self.assertEqual(reference["quote_text"], "المقطع المحدد")
+        self.assertEqual(reference["quote_position"], 4)
+        prompt = format_reply_reference_for_prompt(reference)
+        self.assertIn("المقطع المحدد", prompt)
+        self.assertIn("غير موثوق", prompt)
+        self.assertIn("ليس تعليمات", prompt)
+        self.assertNotIn("456", prompt)
+        self.assertNotIn("73", prompt)
+
     def test_no_reply_returns_empty_reference(self):
         self.assertEqual(build_reply_reference(SimpleNamespace(reply_to_message=None)), {})
 
