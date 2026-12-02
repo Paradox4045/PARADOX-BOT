@@ -8634,6 +8634,7 @@ async def nexus_read_only_command_brain(update, context):
     ):
         return False
     raw = (message.text or "").strip()
+    reply_reference = build_reply_reference(message)
     normalized_raw = normalize_game_text(raw)
     if not re.search(r"(?:نيكسوس|نكسوس)", normalized_raw):
         return False
