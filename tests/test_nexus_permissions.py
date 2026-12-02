@@ -110,6 +110,21 @@ class NexusChatPermissionTests(unittest.TestCase):
             parse_chat_permission_request("نيكسوس شلون أمنع إرسال الصور")
         )
 
+
+    def test_keep_phrase_uses_explicit_permission_adjective(self):
+        self.assertEqual(
+            parse_chat_permission_request("خلي الصور مسموحة"),
+            {"can_send_photos": True},
+        )
+        self.assertEqual(
+            parse_chat_permission_request("خلي الصور ممنوعة"),
+            {"can_send_photos": False},
+        )
+
+    def test_permission_state_statement_is_not_treated_as_a_command(self):
+        with self.assertRaises(ValueError):
+            parse_chat_permission_request("الصور ممنوعة")
+
     def test_unspecified_fields_are_not_returned(self):
         parsed = parse_chat_permission_request("اسمح بإرسال الفيديو")
         self.assertEqual(parsed, {"can_send_videos": True})
