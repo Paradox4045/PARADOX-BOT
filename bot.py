@@ -26,7 +26,7 @@ from nexus_brain import (
     build_admin_intent_prompt, build_cognitive_guidance,
 )
 from nexus_tools import dispatch_read_only_tool
-from nexus_cognition import validate_intent_frame, validate_action_plan
+from nexus_cognition import normalize_owner_plan_response
 from nexus_permissions import (
     normalize_chat_permission_changes,
     merge_chat_permission_values,
@@ -8567,67 +8567,7 @@ async def _nexus_owner_ai_plan(message, chat_id, raw_text):
         fence = chr(96) * 3
         cleaned = str(raw_text or "").replace(fence + "json", "").replace(fence, "").strip()
         parsed = json.loads(cleaned)
-        if not isinstance(parsed, dict):
-            raise ValueError("Owner cognition response must be a JSON object")
-
-        frame = validate_intent_frame(parsed.get("intent", {}))
-        clarification = str(parsed.get("clarification", "")).strip()[:300]
-        if not frame.is_action_request:
-            return json.dumps({
-                "action": "none", "clarification": "", "target_name": "",
-                "duration": 3600, "permission_changes": {},
-            }, ensure_ascii=False)
-        if frame.confidence < 0.55 or frame.uncertainty:
-            return json.dumps({
-                "action": "none",
-                "clarification": clarification or "مو متأكد من المقصود بالكامل؛ وضّحلي شنو النتيجة اللي تريدها.",
-                "target_name": "", "duration": 3600, "permission_changes": {},
-            }, ensure_ascii=False)
-
-        raw_plan = parsed.get("plan")
-        if not isinstance(raw_plan, dict):
-            raise ValueError("Owner cognition plan is missing")
-        raw_steps = raw_plan.get("steps")
-        if not isinstance(raw_steps, list) or not raw_steps:
-            return json.dumps({
-                "action": "none",
-                "clarification": clarification or "فهمت أن عندك طلب، بس ما قدرت أحدد الإجراء المطلوب بدقة.",
-                "target_name": "", "duration": 3600, "permission_changes": {},
-            }, ensure_ascii=False)
-        if len(raw_steps) != 1:
-            return json.dumps({
-                "action": "none",
-                "clarification": clarification or "طلبك يحتوي أكثر من إجراء مستقل. خلّينا نحدد الإجراء الأول حتى ما أنفذ جزءاً وأترك جزءاً.",
-                "target_name": "", "duration": 3600, "permission_changes": {},
-            }, ensure_ascii=False)
-
-        plan = validate_action_plan(raw_plan)
-        if plan.unresolved:
-            return json.dumps({
-                "action": "none",
-                "clarification": clarification or "باقي تفصيل واحد مو واضح: " + "، ".join(plan.unresolved[:3]),
-                "target_name": "", "duration": 3600, "permission_changes": {},
-            }, ensure_ascii=False)
-
-        step = plan.steps[0]
-        action = step.capability_id
-        arguments = dict(step.arguments)
-        target_name = str(arguments.get("target", "")).strip()[:100]
-        duration = int(arguments.get("duration_seconds", 3600))
-        if action == "mute" and not 60 <= duration <= 30 * 86400:
-            raise ValueError("Owner intent response contains an invalid mute duration")
-        permission_changes = (
-            normalize_chat_permission_changes(arguments.get("permissions"))
-            if action == "set_chat_permissions" else {}
-        )
-        return json.dumps({
-            "action": action,
-            "target_name": target_name,
-            "duration": duration,
-            "clarification": clarification,
-            "permission_changes": permission_changes,
-            "summary": plan.summary[:300],
-        }, ensure_ascii=False)
+        return json.dumps(normalize_owner_plan_response(parsed), ensure_ascii=False)
 
     async def gemini_text():
         return validate_plan_response(await asyncio.to_thread(call_gemini))
