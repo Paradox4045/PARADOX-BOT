@@ -9282,9 +9282,9 @@ async def handle_lift_restrictions(message, chat_id, actor, context):
     """Lift PARADOX mute/restrict state by reply or Telegram user ID; never unban."""
     raw = (message.text or "").strip()
     normalized = " ".join(normalize_game_text(raw).replace("_", " ").split())
-    normalized = re.sub(r"^(?:يا\\s+)?(?:نيكسوس|نكسوس)\\s+", "", normalized)
+    normalized = re.sub(r"^(?:يا\s+)?(?:نيكسوس|نكسوس)\s+", "", normalized)
     match = re.fullmatch(
-        r"/?رفع\\s+القيود(?:\\s+(?:(?:بالآيدي|بالايدي|id)\\s*)?(\\d{5,20}))?",
+        r"/?رفع\s+القيود(?:\s+(?:(?:بالآيدي|بالايدي|id)\s*)?(\d{5,20}))?",
         normalized,
         flags=re.IGNORECASE,
     )
@@ -9309,7 +9309,7 @@ async def handle_lift_restrictions(message, chat_id, actor, context):
         target_id = replied_user.id
     else:
         await message.reply_text(
-            "استخدم الأمر بالرد على رسالة الشخص: رفع القيود\\n"
+            "استخدم الأمر بالرد على رسالة الشخص: رفع القيود\n"
             "أو اكتب: رفع القيود 123456789"
         )
         return True
@@ -9382,7 +9382,7 @@ async def handle_lift_restrictions(message, chat_id, actor, context):
         save_data()
         log_action(chat_id, actor, "رفع قيود الكتم والتقييد", target)
         await message.reply_text(
-            f"✅ تم رفع قيود PARADOX عن {target.full_name}.\\n"
+            f"✅ تم رفع قيود PARADOX عن {target.full_name}.\n"
             "🔒 الحظر وأي إجراء حظر منفصل ما تغيّر."
         )
     except TelegramError:
