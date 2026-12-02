@@ -10,6 +10,7 @@ from nexus_cognition import (
     planner_capabilities,
     validate_action_plan,
     validate_intent_frame,
+    normalize_owner_plan_response,
 )
 
 
@@ -130,6 +131,88 @@ class NexusCognitionContractTests(unittest.TestCase):
             validate_action_plan({
                 "steps": [{"capability_id": "ban", "arguments": {}}],
                 "requires_approval": "no",
+            })
+
+    def test_general_owner_response_maps_registered_plan_to_approval_payload(self):
+        result = normalize_owner_plan_response({
+            "intent": {
+                "utterance": "خلّي الصور ما تنرسل بالمجموعة",
+                "speech_act": "request",
+                "is_action_request": True,
+                "confidence": 0.96,
+            },
+            "plan": {
+                "steps": [{
+                    "capability_id": "set_chat_permissions",
+                    "arguments": {"permissions": {"can_send_photos": False}},
+                }],
+                "summary": "منع إرسال الصور",
+                "requires_approval": True,
+                "unresolved": [],
+            },
+        })
+        self.assertEqual(result["action"], "set_chat_permissions")
+        self.assertEqual(result["permission_changes"], {"can_send_photos": False})
+
+    def test_general_owner_questions_and_ambiguous_intents_never_propose_actions(self):
+        question = normalize_owner_plan_response({
+            "intent": {
+                "utterance": "شلون أمنع الصور؟",
+                "speech_act": "question",
+                "is_action_request": False,
+                "confidence": 0.99,
+            },
+            "plan": {"steps": []},
+        })
+        self.assertEqual(question["action"], "none")
+        self.assertEqual(question["clarification"], "")
+
+        uncertain = normalize_owner_plan_response({
+            "intent": {
+                "utterance": "سوّيها",
+                "speech_act": "request",
+                "is_action_request": True,
+                "confidence": 0.3,
+                "uncertainty": ["مرجع الضمير غير واضح"],
+            },
+            "plan": {"steps": []},
+            "clarification": "تقصد أي إعداد؟",
+        })
+        self.assertEqual(uncertain["action"], "none")
+        self.assertEqual(uncertain["clarification"], "تقصد أي إعداد؟")
+
+    def test_general_owner_multi_action_plan_is_not_partially_executed(self):
+        result = normalize_owner_plan_response({
+            "intent": {
+                "utterance": "فعّل الطوارئ واحظر العضو",
+                "speech_act": "request",
+                "is_action_request": True,
+                "confidence": 0.95,
+            },
+            "plan": {
+                "steps": [
+                    {"capability_id": "emergency_on", "arguments": {}},
+                    {"capability_id": "ban", "arguments": {"target": "عضو"}},
+                ],
+                "requires_approval": True,
+            },
+        })
+        self.assertEqual(result["action"], "none")
+        self.assertIn("أكثر من إجراء", result["clarification"])
+
+    def test_model_cannot_remove_required_approval(self):
+        with self.assertRaises(ValueError):
+            normalize_owner_plan_response({
+                "intent": {
+                    "utterance": "احظر العضو",
+                    "speech_act": "request",
+                    "is_action_request": True,
+                    "confidence": 0.99,
+                },
+                "plan": {
+                    "steps": [{"capability_id": "ban", "arguments": {"target": "عضو"}}],
+                    "requires_approval": False,
+                },
             })
 
     def test_general_intent_prompt_is_capability_independent(self):
