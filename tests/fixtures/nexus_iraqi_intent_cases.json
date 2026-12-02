@@ -228,6 +228,66 @@
       "expected_action": "none",
       "must_not_propose_action": true,
       "must_clarify": true
+    },
+    {
+      "case_id": "exact-replied-message-27",
+      "category": "message_reference",
+      "utterance": "امسح هاي الرسالة",
+      "context": "المالك يرد مباشرة على رسالة محددة",
+      "expected_speech_act": "request",
+      "expected_action": "delete_last",
+      "expected_target_kind": "message",
+      "expected_target_reference": "reply_message"
+    },
+    {
+      "case_id": "previous-reply-message-28",
+      "category": "message_reference",
+      "utterance": "مو هاي، أقصد الرسالة اللي قبلها",
+      "context": "رسالة الرد المباشرة ترد على رسالة سابقة موجودة في سلسلة الرد",
+      "expected_speech_act": "request",
+      "expected_action": "delete_last",
+      "expected_target_kind": "message",
+      "expected_target_reference": "previous_message"
+    },
+    {
+      "case_id": "last-message-from-replied-person-29",
+      "category": "person_reference",
+      "utterance": "احذف كلامه الأخير",
+      "context": "المالك يرد على رسالة عضو، والمطلوب آخر رسالة كتبها هذا العضو لا الرسالة المقتبس عليها بالضرورة",
+      "expected_speech_act": "request",
+      "expected_action": "delete_last",
+      "expected_target_kind": "person_last_message",
+      "expected_target_reference": "reply_target"
+    },
+    {
+      "case_id": "last-message-from-second-person-30",
+      "category": "person_reference",
+      "utterance": "احذف آخر رسالة كتبها الشخص الثاني",
+      "context": "speaker_1 سالم ثم speaker_2 حيدر",
+      "expected_speech_act": "request",
+      "expected_action": "delete_last",
+      "expected_target_kind": "person_last_message",
+      "expected_target_reference": "speaker_2"
+    },
+    {
+      "case_id": "ambiguous-previous-reference-31",
+      "category": "ambiguous_reference",
+      "utterance": "لا مو هذا، اللي قبله",
+      "context": "لا يوجد رد مباشر أو مرجع زمني وحيد",
+      "expected_speech_act": "request",
+      "expected_action": "none",
+      "must_not_propose_action": true,
+      "must_clarify": true
+    },
+    {
+      "case_id": "message-person-ambiguity-32",
+      "category": "ambiguous_reference",
+      "utterance": "احذف كلامه",
+      "context": "يوجد أكثر من شخص ورسالة محتملة ولا توجد إحالة مباشرة",
+      "expected_speech_act": "request",
+      "expected_action": "none",
+      "must_not_propose_action": true,
+      "must_clarify": true
     }
   ]
 }
