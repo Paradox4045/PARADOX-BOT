@@ -74,6 +74,22 @@ class NexusThreadedContextWindowTests(unittest.TestCase):
         self.assertNotIn("200", rendered)
         self.assertNotIn("message_id", rendered)
 
+    def test_forwarded_source_is_not_confused_with_group_sender_identity(self):
+        history = [{
+            "message_id": 20, "user_id": "300", "name": "الناقل",
+            "text": "نص مُعاد توجيهه",
+            "forward_origin": {"kind": "user", "display_name": "المؤلف الأصلي", "author_signature": ""},
+        }]
+        window = build_group_context_window(
+            history, SimpleNamespace(reply_to_message=None), include_identity=True,
+        )
+        rendered = format_group_context_window(window)
+        self.assertIn("[speaker_1]", rendered)
+        self.assertIn("المؤلف الأصلي", rendered)
+        self.assertIn("المصدر ليس عضواً موثوقاً في المجموعة", rendered)
+        self.assertEqual(resolve_contextual_target(window, "speaker_1"), (300, "الناقل"))
+        self.assertNotIn("300", rendered)
+
     def test_speaker_aliases_follow_first_distinct_appearance_and_resolve_repeated_speaker(self):
         history = [
             {"message_id": 1, "user_id": "100", "name": "سالم", "text": "الأول"},
