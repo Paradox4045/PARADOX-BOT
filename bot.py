@@ -31,6 +31,7 @@ from nexus_permissions import (
     merge_chat_permission_values,
     describe_chat_permission_changes,
     parse_chat_permission_request,
+    is_non_action_permission_utterance,
 )
 from nexus_capability_audit import build_live_capability_report
 
@@ -8646,6 +8647,10 @@ async def nexus_owner_command_brain(update, context):
     # Resolve clear group-permission commands locally before relying on the
     # language model. This keeps compound allow/deny requests on the same
     # owner-approval path even when a provider returns a generic conversation.
+    if is_non_action_permission_utterance(raw):
+        logger.info("NEXUS ignored non-action permission question/quote/negation")
+        return False
+
     try:
         parsed_permission_changes = parse_chat_permission_request(raw)
     except ValueError:
