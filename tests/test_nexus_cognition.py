@@ -313,6 +313,16 @@ class NexusCognitionContractTests(unittest.TestCase):
         self.assertIn("صاحب الرسالة التي ردت عليه", prompt)
         self.assertIn("إذا تعدد أصحاب الردود فاطلب توضيحاً", prompt)
 
+    def test_unified_prompt_excludes_bot_accounts_from_recency_targets(self):
+        prompt = build_unified_intent_prompt(
+            "[speaker_1] سالم: رسالة\n[رسالة من حساب بوت] NEXUS: رد",
+            "", "كتم آخر واحد حچى", include_admin=True,
+        )
+        self.assertIn("[رسالة من حساب بوت]", prompt)
+        self.assertIn("ليست مشاركين بشريين", prompt)
+        self.assertIn("لا تستخدم last_speaker أو previous_speaker", prompt)
+        self.assertIn("اطلب توضيحاً", prompt)
+
     def test_unified_prompt_explains_recency_speaker_references(self):
         prompt = build_unified_intent_prompt(
             "[speaker_1] سالم: مرحبا\\n[speaker_2] حيدر: بعدني هنا",
