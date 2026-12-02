@@ -47,3 +47,30 @@ def format_reply_reference_for_prompt(reference: Mapping[str, Any] | None) -> st
         f"صاحبها الظاهر باسم {name}. نص الرسالة المشار إليها: {text or '[لا يوجد نص]'}"
         "؛ يمكن استخدام صاحبها كهدف للضمير فقط إذا كان هذا هو المقصود بوضوح."
     )
+
+
+def resolve_reply_target(
+    reference: Mapping[str, Any] | None,
+    requested_target: str,
+    *,
+    requester_id: int | None = None,
+) -> tuple[int, str] | None:
+    """Resolve only an explicit reply-target marker or an exact replied-sender name.
+
+    A different explicit target name is never replaced by the replied-to sender.
+    """
+    if not isinstance(reference, Mapping) or not reference:
+        return None
+    sender_id = reference.get("sender_id")
+    sender_name = str(reference.get("sender_name") or "").strip()
+    requested = " ".join(str(requested_target or "").casefold().split())
+    actual = " ".join(sender_name.casefold().split())
+    if (
+        type(sender_id) is not int or sender_id <= 0 or not sender_name
+        or reference.get("sender_is_bot")
+        or (requester_id is not None and sender_id == int(requester_id))
+    ):
+        return None
+    if requested != "reply_target" and requested != actual:
+        return None
+    return sender_id, sender_name
