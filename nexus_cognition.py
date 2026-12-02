@@ -73,7 +73,7 @@ class ActionPlan:
 _CAPABILITIES: dict[str, CapabilitySpec] = {
     "mute": CapabilitySpec(
         "mute", "تقييد عضو من الكتابة مؤقتاً", "admin", "restrict_member",
-        "high", {"required": ["target", "duration_seconds"], "properties": {"target": "string", "duration_seconds": "positive_integer"}},
+        "high", {"required": ["target"], "properties": {"target": "string", "duration_seconds": "positive_integer"}, "defaults": {"duration_seconds": 3600}},
         ("اسكت فلان ساعة", "امنعه من الكتابة عشر دقايق", "كتمه شوي"),
         True, "restrictChatMember", True, True, ("can_restrict_members",),
         True, True, True, "bot.owner_admin.mute",
@@ -326,6 +326,15 @@ def normalize_owner_plan_response(value: Mapping[str, Any]) -> dict[str, Any]:
     if len(raw_steps) != 1:
         empty_result["clarification"] = (
             clarification or "طلبك يحتوي أكثر من إجراء مستقل. خلّينا نحدد الإجراء الأول حتى ما أنفذ جزءاً وأترك جزءاً."
+        )
+        return empty_result
+
+    raw_unresolved = raw_plan.get("unresolved", ())
+    if isinstance(raw_unresolved, (list, tuple)) and raw_unresolved:
+        if not all(isinstance(item, str) for item in raw_unresolved):
+            raise ValueError("Plan unresolved items must be strings")
+        empty_result["clarification"] = (
+            clarification or "باقي تفصيل واحد مو واضح: " + "، ".join(raw_unresolved[:3])
         )
         return empty_result
 
