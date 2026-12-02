@@ -30,6 +30,8 @@ from nexus_permissions import (
     normalize_chat_permission_changes,
     merge_chat_permission_values,
     describe_chat_permission_changes,
+    parse_chat_permission_request,
+    is_non_action_permission_utterance,
 )
 from nexus_capability_audit import build_live_capability_report
 
@@ -8642,7 +8644,32 @@ async def nexus_owner_command_brain(update, context):
     if not re.search(r"(?:كتم|اسكت|منع|حظر|اطرد|باند|احذف|امسح|طوارئ|تقييد|فك الكتم|الغاء الكتم|اسمح|افتح|السماح|صلاحيات|صور|فيديو|ملفات|روابط|ملصقات|الارسال|الكتابة|الرسائل)", normalized_raw):
         return False
 
-    intent = await _nexus_owner_ai_plan(message, chat.id, raw)
+    # Resolve clear group-permission commands locally before relying on the
+    # language model. This keeps compound allow/deny requests on the same
+    # owner-approval path even when a provider returns a generic conversation.
+    if is_non_action_permission_utterance(raw):
+        logger.info("NEXUS ignored non-action permission question/quote/negation")
+        return False
+
+    try:
+        parsed_permission_changes = parse_chat_permission_request(raw)
+    except ValueError:
+        await message.reply_text(
+            "حتى أغيّر الصلاحيات بأمان، وضّح لكل نوع إذا تريد السماح أو المنع. "
+            "ما راح أغيّر أي إعداد قبل ما تتضح كل التغييرات."
+        )
+        return True
+
+    if parsed_permission_changes:
+        intent = {
+            "action": "set_chat_permissions",
+            "permission_changes": parsed_permission_changes,
+            "target_name": "",
+            "duration": 3600,
+            "clarification": "",
+        }
+    else:
+        intent = await _nexus_owner_ai_plan(message, chat.id, raw)
     if not intent:
         # Fail closed: a keyword-only fallback can mistake a question for an action.
         logger.info("NEXUS admin intent unavailable; refusing to guess an action")
