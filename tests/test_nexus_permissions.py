@@ -7,6 +7,7 @@ from nexus_permissions import (
     merge_chat_permission_values,
     normalize_chat_permission_changes,
     parse_chat_permission_request,
+    is_non_action_permission_utterance,
 )
 
 
@@ -124,6 +125,14 @@ class NexusChatPermissionTests(unittest.TestCase):
     def test_permission_state_statement_is_not_treated_as_a_command(self):
         with self.assertRaises(ValueError):
             parse_chat_permission_request("الصور ممنوعة")
+
+
+    def test_non_action_permission_text_never_reaches_admin_planner(self):
+        self.assertTrue(is_non_action_permission_utterance("شلون أمنع الصور؟"))
+        self.assertTrue(is_non_action_permission_utterance("لا تمنع الصور"))
+        self.assertTrue(is_non_action_permission_utterance('قال: "امنع الصور"'))
+        self.assertFalse(is_non_action_permission_utterance("امنع الصور"))
+        self.assertFalse(is_non_action_permission_utterance("مرحبا نيكسوس"))
 
     def test_unspecified_fields_are_not_returned(self):
         parsed = parse_chat_permission_request("اسمح بإرسال الفيديو")
