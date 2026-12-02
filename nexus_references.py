@@ -231,7 +231,11 @@ def build_group_context_window(
     ]
     if not include_identity:
         return [
-            {"name": item["name"], "text": item["text"], "relation": item.get("relation", "recent")}
+            {
+                "name": item["name"], "text": item["text"],
+                "relation": item.get("relation", "recent"),
+                **({"forward_origin": item["forward_origin"]} if item.get("forward_origin") else {}),
+            }
             for item in ordered if item.get("text")
         ]
 
@@ -259,6 +263,7 @@ def build_group_context_window(
             "message_id": item.get("message_id"),
             "reply_to_message_id": item.get("reply_to_message_id"),
             "relation": item.get("relation", "recent"),
+            **({"forward_origin": item["forward_origin"]} if item.get("forward_origin") else {}),
         })
 
     # Resolve reply ancestry to aliases locally; numeric Telegram IDs never enter prompt text.
