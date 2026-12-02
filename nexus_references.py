@@ -205,27 +205,47 @@ def resolve_contextual_target(
     *,
     requester_id: int | None = None,
 ) -> tuple[int, str] | None:
-    """Resolve only a generated speaker alias against locally trusted Telegram IDs."""
+    """Resolve speaker aliases and recency references against trusted local IDs."""
     requested = str(requested_target or "").strip().casefold()
-    if not re.fullmatch(r"speaker_[1-8]", requested):
+    if not re.fullmatch(r"(?:speaker_[1-8]|last_speaker|previous_speaker)", requested):
         return None
-    matches = [
-        item for item in context_window
-        if isinstance(item, Mapping)
-        and str(item.get("speaker_ref") or "").casefold() == requested
-    ]
+
     unique_ids: dict[int, str] = {}
-    for item in matches:
+    ordered_ids: list[int] = []
+    for item in context_window:
+        if not isinstance(item, Mapping):
+            continue
         try:
             sender_id = int(item.get("user_id"))
         except (TypeError, ValueError):
             continue
         name = str(item.get("name") or "").strip()
-        if sender_id > 0 and name:
-            unique_ids.setdefault(sender_id, name)
-    if len(unique_ids) != 1:
+        if sender_id <= 0 or not name:
+            continue
+        unique_ids.setdefault(sender_id, name)
+        if not ordered_ids or ordered_ids[-1] != sender_id:
+            ordered_ids.append(sender_id)
+
+    if requested == "last_speaker":
+        sender_id = ordered_ids[-1] if ordered_ids else None
+    elif requested == "previous_speaker":
+        sender_id = ordered_ids[-2] if len(ordered_ids) >= 2 else None
+    else:
+        matches = {
+            int(item["user_id"])
+            for item in context_window
+            if isinstance(item, Mapping)
+            and str(item.get("speaker_ref") or "").casefold() == requested
+            and str(item.get("user_id") or "").isdigit()
+            and int(item["user_id"]) > 0
+        }
+        if len(matches) != 1:
+            return None
+        sender_id = next(iter(matches))
+
+    if sender_id is None:
         return None
-    sender_id, name = next(iter(unique_ids.items()))
-    if requester_id is not None and sender_id == int(requester_id):
+    name = unique_ids.get(sender_id, "")
+    if not name or (requester_id is not None and sender_id == int(requester_id)):
         return None
     return sender_id, name
