@@ -2949,7 +2949,10 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         enabled = bool(info.get("welcome", True))
         await query.answer()
         await query.edit_message_text(
-            "👋 الترحيب المتطور\n\n"
+            "💬 الترحيب والتنظيم\n\n"
+            "من هنا تكدر تتحكم بطريقة استقبال الأعضاء الجدد وتنظيم الترحيب بالمجموعة.\n\n"
+            "✨ خصّص رسالة ترحيب خاصة بمجموعتك، واستخدم المتغيرات حتى تظهر أسماء الأعضاء واسم المجموعة تلقائياً.\n\n"
+            "📌 اختار الإعداد اللي تريده وخلّي نيكسوس يهتم بالباقي.\n\n"
             f"الحالة: {'🟢 مفعّل' if enabled else '⚪ متوقف'}\n"
             f"نص الترحيب الحالي:\n{info.get('welcome_text', '')[:700]}\n\n"
             "المتغيرات: {name}، {username}، {group}، {members}، {id}.",
