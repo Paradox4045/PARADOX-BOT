@@ -833,7 +833,7 @@ def chat_data(chat_id):
     info.setdefault("welcome_text", "وصل الغالي {name} 🤍\nنورت المكان، خلي وجودك حلو مثل حضورك ✨")
     # ترحيل القوالب الافتراضية القديمة فقط؛ نطبع المسافات والأسطر حتى لا تبقى نسخة قديمة بسبب اختلاف التنسيق.
     legacy_welcome = str(info.get("welcome_text", ""))
-    normalized_welcome = re.sub(r"\\s+", " ", legacy_welcome).strip()
+    normalized_welcome = re.sub(r"\s+", " ", legacy_welcome).strip()
     legacy_long_welcome = (
         "🌟 أهلاً وسهلاً بيك {name}!" in normalized_welcome
         and "نورت {group} بوجودك ❤️" in normalized_welcome
@@ -842,13 +842,13 @@ def chat_data(chat_id):
     )
     if (
         legacy_welcome in (
-            "أهلاً وسهلاً {name} 🌟\\nنورت PARADOX 404!",
-            "أهلاً وسهلاً {name} 🌟\\nنورت المجموعة ❤️",
-            "أهلاً وسهلاً {name} 🌟\\nنورت {group} ❤️",
+            "أهلاً وسهلاً {name} 🌟\nنورت PARADOX 404!",
+            "أهلاً وسهلاً {name} 🌟\nنورت المجموعة ❤️",
+            "أهلاً وسهلاً {name} 🌟\nنورت {group} ❤️",
         )
         or legacy_long_welcome
     ):
-        info["welcome_text"] = "وصل الغالي {name} 🤍\\nنورت المكان، خلي وجودك حلو مثل حضورك ✨"
+        info["welcome_text"] = "وصل الغالي {name} 🤍\nنورت المكان، خلي وجودك حلو مثل حضورك ✨"
         save_data()
     info.setdefault("protection_report_enabled", False)
     info.setdefault("next_protection_report_at", 0)
