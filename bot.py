@@ -1787,7 +1787,7 @@ def role_menu_keyboard(chat_id):
             f"{emoji} {title} · {count}",
             callback_data=f"ar:{chat_id}:{role}",
         )])
-    rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
+    rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")])
     return InlineKeyboardMarkup(rows)
 
 
