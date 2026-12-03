@@ -10445,7 +10445,6 @@ def events_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🏁 تحدي اليوم", callback_data="event:daily")],
         [InlineKeyboardButton("🎮 الألعاب الحالية", callback_data="event:games")],
-        [InlineKeyboardButton("🔥 صراحة أو تحدي", callback_data="event:truth")],
     ])
 
 
@@ -10683,19 +10682,12 @@ async def start_game(chat_id, message, game, starter=None):
             "من تتهم؟ اكتب: اتهام الحارس (أو اسم الشخص)."
         )
     elif game == "truth":
-        state = {"type": "truth_choice", "created_at": int(time.time())}
-        state["game_key"] = game_key
-        states[game_key] = state
-        sent = await message.reply_text(
-            "🔥 اختاروا: صراحة لو تحدي؟",
-            reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("💬 صراحة", callback_data="game:truth:truth"),
-                InlineKeyboardButton("😈 تحدي", callback_data="game:truth:dare"),
-            ]]),
+        state = {"type": "truth_choice_text"}
+        prompt = (
+            "🔥 **صراحة أو تحدي**\n"
+            "اختاروا بالكتابة: صراحة أو تحدي.\n"
+            "بعدها يطلع السؤال أو التحدي، واللاعب يجاوب برسالة."
         )
-        state["message_id"] = sent.message_id
-        save_data()
-        return
     else:
         return
 
@@ -10794,7 +10786,7 @@ async def handle_game_text(message, chat_id, user, text, context):
     # لا نخلط إجابات الألعاب النصية: الرد على رسالة اللعبة يحدد الجولة المقصودة.
     text_games = {
         key: state for key, state in states.items()
-        if state.get("type") in ("text_answer", "fakkik", "number", "word", "who", "detective", "truth_prompt")
+        if state.get("type") in ("text_answer", "fakkik", "number", "word", "who", "detective", "truth_choice_text", "truth_prompt")
     }
     if not text_games:
         return False
@@ -10823,6 +10815,19 @@ async def handle_game_text(message, chat_id, user, text, context):
     kind = state.get("type")
     if kind == "truth_prompt" and int(state.get("player", 0)) != user.id:
         return False
+
+    if kind == "truth_choice_text":
+        if normalized not in ("صراحة", "تحدي"):
+            return False
+        mode = normalized
+        prompt = random.choice(TRUTH_PROMPTS if mode == "صراحة" else DARE_PROMPTS)
+        state.update({"type": "truth_prompt", "player": user.id, "mode": mode})
+        sent = await message.reply_text(
+            ("💬 صراحة: " if mode == "صراحة" else "😈 تحدي: ") + prompt
+        )
+        state["message_id"] = sent.message_id
+        save_data()
+        return True
 
     answer = normalize_message(state.get("answer", ""))
     guess = normalized
@@ -10903,10 +10908,6 @@ async def event_callback(update, context):
             reply_markup=games_keyboard(),
         )
         return
-    if action == "event:truth":
-        await query.answer("بدأت فعالية الصراحة أو التحدي!")
-        await start_game(chat_id, message, "truth", user)
-        return
     await query.answer("هذه الفعالية غير متاحة حالياً.", show_alert=True)
 
 
@@ -10934,33 +10935,6 @@ async def game_callback(update, context):
     if action == "game:points":
         points = info["game_scores"].get(str(user.id), {}).get("points", 0)
         await query.answer(f"رصيدك: {points} نقطة ⭐", show_alert=True)
-        return
-
-    if action.startswith("game:truth:"):
-        truth_key, state = next(
-            ((key, item) for key, item in states.items()
-             if item.get("type") == "truth_choice"
-             and int(item.get("message_id", 0)) == message.message_id),
-            (None, {}),
-        )
-        if truth_key is None:
-            await query.answer("انتهى هذا الاختيار أو لم يعد فعالاً.", show_alert=True)
-            return
-        mode = action.rsplit(":", 1)[1]
-        if mode not in ("truth", "dare"):
-            await query.answer("اختيار غير صالح.", show_alert=True)
-            return
-        prompt = random.choice(TRUTH_PROMPTS if mode == "truth" else DARE_PROMPTS)
-        await query.answer("اختيار موفق!")
-        sent = await message.reply_text(("💬 صراحة: " if mode == "truth" else "😈 تحدي: ") + prompt)
-        states[truth_key] = {
-            "type": "truth_prompt",
-            "game_key": truth_key,
-            "player": user.id,
-            "message_id": sent.message_id,
-            "created_at": int(state.get("created_at", time.time())),
-        }
-        save_data()
         return
 
     if action.startswith("game:answer:"):
