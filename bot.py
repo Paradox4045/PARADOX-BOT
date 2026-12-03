@@ -10720,8 +10720,9 @@ def game_state_matches_natural_answer(state, normalized, user_id):
     if kind == "truth_choice_text":
         return normalized in ("صراحة", "تحدي")
     if kind == "truth_prompt":
-        # A truth/dare completion is free-form, so only its selected player qualifies.
-        return int(state.get("player", 0)) == int(user_id)
+        # A free-form truth/dare response is considered only as a fallback
+        # after no exact answer to another open game has matched.
+        return False
     answer = normalize_message(state.get("answer", ""))
     guess = normalized
     if kind == "detective":
@@ -10851,6 +10852,13 @@ async def handle_game_text(message, chat_id, user, text, context, allow_events=T
             key for key, candidate in text_games.items()
             if game_state_matches_natural_answer(candidate, normalized, user.id)
         ]
+        if not matching_keys:
+            freeform_keys = [
+                key for key, candidate in text_games.items()
+                if candidate.get("type") == "truth_prompt"
+                and int(candidate.get("player", 0)) == int(user.id)
+            ]
+            matching_keys = freeform_keys
         if len(matching_keys) != 1:
             # إذا ماكو تطابق أو أكثر من لعبة تقبل نفس الجواب، ما نخمن الجولة.
             return False
