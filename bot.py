@@ -1720,6 +1720,7 @@ def management_keyboard(chat_id, include_logs=True):
     ]
     if include_logs:
         rows.append([InlineKeyboardButton("📋 سجل الإدارة", callback_data=f"al:{chat_id}")])
+        rows.append([InlineKeyboardButton("📜 سجل العقوبات والتراجع", callback_data=f"ph:{chat_id}")])
     rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
     return InlineKeyboardMarkup(rows)
 
