@@ -253,3 +253,25 @@ def is_non_action_permission_utterance(text: str) -> bool:
             value,
         )
     )
+
+
+def can_remove_internal_role(
+    actor_role: str,
+    target_role: str,
+    role_order: tuple[str, ...] | list[str],
+    *,
+    actor_is_group_owner: bool = False,
+) -> bool:
+    """Allow the real Telegram group owner to manage every internal role.
+
+    Other PARADOX roles remain strictly hierarchical: an actor may only remove
+    a role below their own rank. Telegram creator protection and the exact
+    requested-role check remain enforced by the command handler.
+    """
+    if actor_is_group_owner:
+        return True
+    if actor_role not in role_order:
+        return False
+    if target_role not in role_order:
+        return True
+    return role_order.index(actor_role) < role_order.index(target_role)

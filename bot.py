@@ -35,6 +35,7 @@ from nexus_permissions import (
     normalize_chat_permission_changes,
     merge_chat_permission_values,
     describe_chat_permission_changes,
+    can_remove_internal_role,
 )
 from nexus_capability_audit import build_live_capability_report
 from force_subscription import is_channel_member
@@ -2019,11 +2020,15 @@ async def handle_role_assignment_command(message, chat_id, actor, context, comma
             return True
         info = chat_data(chat_id)
         old = info["roles"].get(str(target.id), {})
-        actor_role = "owner" if await is_group_owner(chat_id, actor.id, context) else assigned_role(chat_id, actor.id)
+        actor_is_group_owner = await is_group_owner(chat_id, actor.id, context)
+        actor_role = "owner" if actor_is_group_owner else assigned_role(chat_id, actor.id)
         target_role = old.get("role")
-        actor_level = ROLE_ORDER.index(actor_role) if actor_role in ROLE_ORDER else 99
-        target_level = ROLE_ORDER.index(target_role) if target_role in ROLE_ORDER else 99
-        if target_role in ROLE_ORDER and actor_level >= target_level:
+        if not can_remove_internal_role(
+            actor_role,
+            target_role,
+            ROLE_ORDER,
+            actor_is_group_owner=actor_is_group_owner,
+        ):
             await message.reply_text("⛔ ما تگدر تعزل رتبة مساوية أو أعلى من رتبتك.")
             return True
         if old.get("role") != role:
