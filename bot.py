@@ -7662,6 +7662,9 @@ async def welcome_new_members(update, context):
                 .replace("{members}", str(member_count))
                 .replace("{id}", str(member.id))
             )
+            # إزالة كلمة War الإنجليزية التي قد تكون محفوظة ضمن قالب ترحيب قديم.
+            rendered = re.sub(r"(?i)\\bwar\\b", "", rendered)
+            rendered = "\\n".join(line.rstrip() for line in rendered.splitlines()).strip()
             await message.reply_text(rendered)
 
 
