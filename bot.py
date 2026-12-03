@@ -9285,7 +9285,7 @@ async def handle_bulk_open_restrictions(message, chat_id, actor, context):
     normalized = re.sub(r"^(?:يا\s+)?(?:نيكسوس|نكسوس)\s+", "", normalized)
     commands = {
         "فتح المكتومين": ("muted", "فك كتم الجميع"),
-        "فتح المقيدين": ("restricted", "رفع التقييد عن الجميع"),
+        "رفع التقييد عن المقيدين": ("restricted", "رفع التقييد عن الجميع"),
     }
     selected = commands.get(normalized)
     if not selected:
