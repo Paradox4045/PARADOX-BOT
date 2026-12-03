@@ -3782,12 +3782,12 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif action == "ai_menu":
         await query.edit_message_text(
             "🧠 مركز الذكاء الاصطناعي — نيكسوس\n\n"
-            "هنا تگدر تتعرف على ميزات نيكسوس: المحادثة والذاكرة، المحقق الذكي، "
+            "هنا تگدر تتعرف على ميزات نيكسوس: المحادثة والذاكرة، التحليل الذكي للمجموعة، "
             "ذاكرة المجموعة الذكية، التنبيه المبكر للمشاكل، المدير التنفيذي، تحليل الشخصيات، وملخص المحادثات. "
             "وتگدر أيضاً تتحكم بالتفاعل الاجتماعي وإعدادات الذكاء.\n\n"
             "اختار القسم اللي تريد:",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🕵️ المحقق الذكي", callback_data="ai_feature:investigator")],
+                [InlineKeyboardButton("التحليل الذكي للمجموعة", callback_data="ai_feature:investigator")],
                 [InlineKeyboardButton("🧠 ذاكرة المجموعة الذكية", callback_data="ai_feature:collective")],
                 [InlineKeyboardButton("🔔 التنبيه المبكر للمشاكل", callback_data="ai_feature:prediction")],
                 [InlineKeyboardButton("👑 المدير التنفيذي الذكي", callback_data="ai_feature:executive")],
@@ -3805,7 +3805,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         feature = action.split(":", 1)[1]
         feature_pages = {
             "investigator": (
-                "🕵️ المحقق الذكي",
+                "التحليل الذكي للمجموعة",
                 "يحلل تسلسل الخلافات والرسائل المرتبطة بها، ويعرض الوقائع والتوقيتات للمشرفين. لا يصدر عقوبة تلقائية اعتماداً على استنتاج غير مؤكد."
             ),
             "collective": (
@@ -8040,7 +8040,7 @@ def nexus_investigate(chat_id, query):
             source_counts[source] = source_counts.get(source, 0) + 1
 
     lines = [
-        "🕵️ ملف نتائج المحقق الذكي",
+        "🕵️ ملف نتائج التحليل الذكي للمجموعة",
         f"🔎 عبارة البحث: {query}",
         f"📚 النتائج المطابقة: {len(results)}",
         "🗂️ المصادر: " + "، ".join(f"{name} ({count})" for name, count in sorted(source_counts.items())),
@@ -8550,7 +8550,7 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
         return True
     if normalized.startswith("المحقق "):
         if not await is_admin(chat_id, user.id, context):
-            await message.reply_text("⛔ المحقق الذكي خاص بالإدارة.")
+            await message.reply_text("⛔ التحليل الذكي للمجموعة خاص بالإدارة.")
         else:
             await message.reply_text(nexus_investigate(chat_id, raw.split(maxsplit=1)[1]))
         return True
