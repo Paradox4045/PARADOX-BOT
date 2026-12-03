@@ -1210,7 +1210,7 @@ class GeneralBotFeaturesWhenNexusDisabledTests(unittest.IsolatedAsyncioTestCase)
         message = SimpleNamespace(
             new_chat_members=[member], reply_text=AsyncMock(),
         )
-        chat = SimpleNamespace(id=-1001, type=bot.ChatType.SUPERGROUP)
+        chat = SimpleNamespace(id=-1001, type=bot.ChatType.SUPERGROUP, title="Test Group")
         info = {"bot_paused": False, "welcome": True}
         get_member_count = AsyncMock(return_value=5)
         context = SimpleNamespace(
