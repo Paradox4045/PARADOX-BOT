@@ -3381,7 +3381,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.edit_message_text(
             "⭐ نظام السمعة والتقييم\n\n"
             "النظام يعمل لكل مجموعة بصورة مستقلة: نقاط السمعة، مكافأة تحدي اليوم، وأوسمة تُحسب من النشاط والسمعة والانتصارات. "
-            "الأوامر: السمعة، نقاط سمعتي، إنجازاتي، إنجازات المجموعة (للإدارة).\n\n"
+            "الأوامر: السمعة، نقاط سمعتي، إنجازاتي، إنجازات المجموعة (للإدارة)، متجر السمعة، شراء لقب ذهبي/مميز/اسطوري.\n\n"
             "✅ الحالة: متاح — استخدم الأوامر أعلاه.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("⬅️ رجوع إلى إدارة الأعضاء", callback_data="members_menu")],
@@ -7496,20 +7496,46 @@ def nexus_award_reputation(chat_id, user, amount=1, reason="مساهمة"):
     save_data()
 
 
+def nexus_reputation_level(points):
+    points = max(0, int(points or 0))
+    for threshold, title in [(200, "👑 أسطورة المجموعة"), (100, "💎 مؤثر"), (50, "🥇 مميز"), (20, "🥈 نشيط"), (5, "🥉 صاعد")]:
+        if points >= threshold:
+            return title
+    return "🌱 مبتدئ"
+
+
 def nexus_reputation_board(chat_id, limit=10):
     info = nexus_feature_defaults(chat_data(chat_id))
-    records = sorted(
-        info["nexus_reputation"].items(),
-        key=lambda item: int(item[1].get("points", 0)),
-        reverse=True,
-    )[:limit]
+    records = sorted(info["nexus_reputation"].items(), key=lambda item: int(item[1].get("points", 0)), reverse=True)[:limit]
     if not records:
         return "⭐ ماكو نقاط سمعة مسجلة بعد. تتجمع نقطة لكل 10 رسائل."
-    return "⭐ ترتيب السمعة والتقييم\n\n" + "\n".join(
-        f"{index}. {item.get('name', 'عضو')} — {int(item.get('points', 0))} نقطة ({'ذهبي' if int(item.get('points', 0)) >= 100 else 'فضي' if int(item.get('points', 0)) >= 30 else 'برونزي' if int(item.get('points', 0)) >= 10 else 'مبتدئ'})"
-        for index, (_, item) in enumerate(records, 1)
-    )
+    rows = ["⭐ ترتيب السمعة والمستويات", ""]
+    for index, (_, item) in enumerate(records, 1):
+        points = max(0, int(item.get("points", 0)))
+        next_level = next((limit for limit in (5, 20, 50, 100, 200) if limit > points), None)
+        progress = f" — التالي بعد {next_level - points} نقطة" if next_level else " — أعلى مستوى"
+        rows.append(f"{index}. {item.get('name', 'عضو')} — ⭐ {points} نقطة\n   {nexus_reputation_level(points)}{progress}")
+    return "\n".join(rows)
 
+
+REPUTATION_SHOP = {
+    "ذهبي": {"cost": 50, "title": "🏅 اللقب الذهبي"},
+    "مميز": {"cost": 100, "title": "💠 اللقب المميز"},
+    "اسطوري": {"cost": 200, "title": "👑 اللقب الأسطوري"},
+}
+
+
+def nexus_reputation_shop(chat_id, user_id):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    record = info["nexus_reputation"].get(str(user_id), {})
+    points = max(0, int(record.get("points", 0)))
+    owned = set(record.get("owned_titles", []))
+    rows = ["🛍️ متجر السمعة", f"رصيدك: ⭐ {points} نقطة", ""]
+    for key, item in REPUTATION_SHOP.items():
+        status = "✅ تمتلكه" if key in owned else f"⭐ {item['cost']} نقطة"
+        rows.append(f"{item['title']} — {status}")
+    rows.append("للشراء: شراء لقب ذهبي / شراء لقب مميز / شراء لقب اسطوري")
+    return "\n".join(rows)
 
 def nexus_group_dashboard(chat_id):
     info = nexus_feature_defaults(chat_data(chat_id))
@@ -7947,6 +7973,8 @@ def nexus_achievement_summary(chat_id, user_id):
         "🏅 إنجازاتك في هذه المجموعة\n\n"
         f"💬 الرسائل المسجلة: {messages}\n"
         f"⭐ نقاط السمعة: {max(0, int(record.get('points', 0) or 0))}\n"
+        f"📈 المستوى: {nexus_reputation_level(record.get('points', 0))}\n"
+        f"🏷️ الألقاب المملوكة: {', '.join(REPUTATION_SHOP[k]['title'] for k in record.get('owned_titles', []) if k in REPUTATION_SHOP) or 'لا يوجد'}\n"
         f"🎖️ الأوسمة ({len(badges)}):\n"
         + ("\n".join("• " + badge for badge in badges) if badges else "• بعدك ما حصلت على وسام؛ استمر بالمشاركة الطبيعية.")
     )
@@ -8098,6 +8126,29 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
         return True
     if normalized in ("نقاط سمعتي", "رصيدي", "نقاط التقييم"):
         await message.reply_text(f"⭐ رصيد سمعتك: {nexus_reputation_score(chat_id, user.id)} نقطة.")
+        return True
+    if normalized in ("متجر السمعة", "متجر النقاط", "المتجر"):
+        await message.reply_text(nexus_reputation_shop(chat_id, user.id))
+        return True
+    if normalized.startswith("شراء لقب "):
+        title_key = normalize_game_text(raw[len("شراء لقب "):]).strip()
+        title_key = {"اسطوري": "اسطوري", "الاسطوري": "اسطوري", "ذهبي": "ذهبي", "الذهبي": "ذهبي", "مميز": "مميز", "المميز": "مميز"}.get(title_key)
+        if title_key not in REPUTATION_SHOP:
+            await message.reply_text("الخيارات: شراء لقب ذهبي، شراء لقب مميز، شراء لقب اسطوري.\nاكتب متجر السمعة لعرض الأسعار.")
+            return True
+        record = info["nexus_reputation"].setdefault(str(user.id), {"name": user.full_name, "points": 0, "messages": 0})
+        owned = record.setdefault("owned_titles", [])
+        item = REPUTATION_SHOP[title_key]
+        if title_key in owned:
+            await message.reply_text("هذا اللقب موجود عندك بالفعل.")
+        elif int(record.get("points", 0)) < item["cost"]:
+            await message.reply_text(f"رصيدك ما يكفي. تحتاج {item['cost']} نقطة، ورصيدك {int(record.get('points', 0))}.")
+        else:
+            record["points"] = int(record.get("points", 0)) - item["cost"]
+            owned.append(title_key)
+            save_data()
+            nexus_feature_event(chat_id, "reputation_shop_purchase", user, item["title"])
+            await message.reply_text(f"🎉 اشتريت {item['title']} بنجاح!\nرصيدك المتبقي: ⭐ {record['points']} نقطة.")
         return True
     if normalized in ("لوحة المجموعة", "لوحه المجموعه", "مراقبة المجموعة", "مراقبه المجموعه", "لوحة المراقبة", "لوحه المراقبه"):
         if not await is_admin(chat_id, user.id, context):
