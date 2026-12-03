@@ -1394,3 +1394,29 @@ class GameConcurrencyTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(len(info["game_states"]), 21)
         message.reply_text.assert_awaited_once()
+
+    def test_natural_answer_matches_one_of_multiple_open_games_without_reply(self):
+        states = {
+            "kit-1": {"type": "text_answer", "answer": "قمر"},
+            "riddle-1": {"type": "text_answer", "answer": "شمس"},
+        }
+        matches = [
+            key for key, state in states.items()
+            if bot.game_state_matches_natural_answer(state, "شمس", 42)
+        ]
+        self.assertEqual(matches, ["riddle-1"])
+
+    def test_natural_answer_does_not_guess_when_multiple_games_accept_same_answer(self):
+        states = {
+            "kit-1": {"type": "text_answer", "answer": "قمر"},
+            "riddle-1": {"type": "text_answer", "answer": "قمر"},
+        }
+        matches = [
+            key for key, state in states.items()
+            if bot.game_state_matches_natural_answer(state, "قمر", 42)
+        ]
+        self.assertEqual(len(matches), 2)
+
+    def test_fakkik_natural_answer_ignores_spaces(self):
+        state = {"type": "fakkik", "answer": "بيت"}
+        self.assertTrue(bot.game_state_matches_natural_answer(state, "ب ي ت", 42))
