@@ -849,8 +849,8 @@ class DataSafetyTests(unittest.TestCase):
         self.assertIn("fresh", info["game_states"])
         self.assertEqual(info["game_states"]["legacy"]["created_at"], now)
 
-    def test_game_state_limit_is_finite(self):
-        self.assertEqual(bot.MAX_ACTIVE_GAME_STATES, 20)
+    def test_game_states_have_no_fixed_count_limit(self):
+        self.assertFalse(hasattr(bot, "MAX_ACTIVE_GAME_STATES"))
 
     def test_pending_delete_queue_expires_old_items_and_recovers_stuck_items(self):
         now = 2_000_000
