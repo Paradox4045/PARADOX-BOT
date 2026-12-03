@@ -113,6 +113,41 @@ class EventsCenterTests(unittest.IsolatedAsyncioTestCase):
         message = FakeMessage()
         message.text = "صراحة وتحدي"
         message.caption = None
+        user = SimpleNamespace(id=77, is_bot=False, full_name="Tester", username="tester")
+        message.chat.title = "Test group"
+        update = SimpleNamespace(
+            effective_message=message,
+            effective_chat=message.chat,
+            effective_user=user,
+        )
+        context = SimpleNamespace()
+        info = {"title": "", "activity": {}}
+        active_states = {}
+        with (
+            patch.object(bot, "handle_nexus_forget_command", new=AsyncMock(return_value=False)),
+            patch.object(bot, "handle_bot_pause_control", new=AsyncMock(return_value=False)),
+            patch.object(bot, "handle_nexus_control", new=AsyncMock(return_value=False)),
+            patch.object(bot, "handle_bulk_open_restrictions", new=AsyncMock(return_value=False)),
+            patch.object(bot, "handle_lift_restrictions", new=AsyncMock(return_value=False)),
+            patch.object(bot, "nexus_is_enabled", return_value=False),
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "active_game_states", return_value=active_states),
+            patch.object(bot, "handle_game_text", new=AsyncMock(return_value=True)) as game_handler,
+            patch.object(bot, "handle_nexus_owner_text_approval", new=AsyncMock(return_value=False)) as approval,
+            patch.object(bot, "nexus_read_only_command_brain", new=AsyncMock(return_value=False)) as read_brain,
+            patch.object(bot, "nexus_owner_command_brain", new=AsyncMock(return_value=False)) as owner_brain,
+        ):
+            await bot.moderate(update, context)
+
+        game_handler.assert_awaited_once_with(
+            message, message.chat.id, user, "صراحة وتحدي", context,
+            allow_events=False,
+        )
+
+    async def test_moderate_routes_truth_choice_before_nexus_and_group_commands(self):
+        message = FakeMessage()
+        message.text = "صراحة"
+        message.caption = None
         user = SimpleNamespace(id=77, is_bot=False)
         message.chat.title = "Test group"
         update = SimpleNamespace(
@@ -122,22 +157,29 @@ class EventsCenterTests(unittest.IsolatedAsyncioTestCase):
         )
         context = SimpleNamespace()
         info = {"title": ""}
-        with patch.object(bot, "handle_nexus_forget_command", new=AsyncMock(return_value=False)), \
-             patch.object(bot, "handle_bot_pause_control", new=AsyncMock(return_value=False)), \
-             patch.object(bot, "handle_nexus_control", new=AsyncMock(return_value=False)), \
-             patch.object(bot, "handle_bulk_open_restrictions", new=AsyncMock(return_value=False)), \
-             patch.object(bot, "handle_lift_restrictions", new=AsyncMock(return_value=False)), \
-             patch.object(bot, "nexus_is_enabled", return_value=False), \
-             patch.object(bot, "chat_data", return_value=info), \
-             patch.object(bot, "count_activity", new=AsyncMock()), \
-             patch.object(bot, "handle_group_text_commands", new=AsyncMock(return_value=False)), \
-             patch.object(bot, "handle_game_text", new=AsyncMock(return_value=True)) as game_handler:
+        active_states = {"truth:1": {"type": "truth_choice_text"}}
+        with (
+            patch.object(bot, "handle_nexus_forget_command", new=AsyncMock(return_value=False)),
+            patch.object(bot, "handle_bot_pause_control", new=AsyncMock(return_value=False)),
+            patch.object(bot, "handle_nexus_control", new=AsyncMock(return_value=False)),
+            patch.object(bot, "handle_bulk_open_restrictions", new=AsyncMock(return_value=False)),
+            patch.object(bot, "handle_lift_restrictions", new=AsyncMock(return_value=False)),
+            patch.object(bot, "nexus_is_enabled", return_value=True),
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "active_game_states", return_value=active_states),
+            patch.object(bot, "handle_game_text", new=AsyncMock(return_value=True)) as game_handler,
+            patch.object(bot, "handle_nexus_owner_text_approval", new=AsyncMock(return_value=False)) as approval,
+            patch.object(bot, "nexus_read_only_command_brain", new=AsyncMock(return_value=False)) as read_brain,
+            patch.object(bot, "nexus_owner_command_brain", new=AsyncMock(return_value=False)) as owner_brain,
+        ):
             await bot.moderate(update, context)
 
         game_handler.assert_awaited_once_with(
-            message, message.chat.id, user, "صراحة وتحدي", context,
-            allow_events=False,
+            message, message.chat.id, user, "صراحة", context, allow_events=True
         )
+        approval.assert_not_awaited()
+        read_brain.assert_not_awaited()
+        owner_brain.assert_not_awaited()
 
     async def test_truth_button_starts_when_nexus_is_disabled(self):
         query = FakeQuery("game:truth", user_id=77)
