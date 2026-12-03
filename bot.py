@@ -10440,6 +10440,36 @@ DARE_PROMPTS = [
     "اكتب ثلاث كلمات تصف بيها نيكسوس.",
 ]
 
+def events_keyboard():
+    """مدخل موحد للفعاليات المتاحة فعلياً داخل المجموعة."""
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🏁 تحدي اليوم", callback_data="event:daily")],
+        [InlineKeyboardButton("🎮 الألعاب الحالية", callback_data="event:games")],
+        [InlineKeyboardButton("🔥 صراحة أو تحدي", callback_data="event:truth")],
+    ])
+
+
+def daily_challenge_text(chat_id):
+    """ينشئ أو يعيد عرض تحدي اليوم مع الحفاظ على مكافأة السمعة الحالية."""
+    info = chat_data(chat_id)
+    today = time.strftime("%Y-%m-%d")
+    challenges = info["nexus_challenges"].setdefault("daily", {})
+    state = challenges.setdefault(today, {})
+    if not state.get("answer"):
+        left, right = random.randint(3, 12), random.randint(2, 9)
+        state.update({
+            "question": f"{left} × {right}",
+            "answer": str(left * right),
+            "participants": {},
+            "created_at": int(time.time()),
+        })
+        save_data()
+    return (
+        f"🏁 تحدي اليوم\\n\\nحل المسألة: {state['question']} = ؟\\n"
+        "أول إجابة صحيحة تحصل على 5 نقاط سمعة. اكتب الناتج برسالة داخل المجموعة."
+    )
+
+
 def games_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🔤 تحدي الكلمات", callback_data="game:word"),
@@ -10687,6 +10717,17 @@ async def handle_game_text(message, chat_id, user, text, context):
     states = active_game_states(info)
     normalized = normalize_game_text(text)
 
+    if normalized in ("فعالية", "الفعاليات", "مركز الفعاليات"):
+        if not await is_admin(chat_id, user.id, context):
+            await message.reply_text("⛔ بدء الفعاليات متاح لمالك المجموعة والمشرفين فقط.")
+            return True
+        await message.reply_text(
+            "🎉 مركز فعاليات نيكسوس\\n\\n"
+            "اختاروا الفعالية اللي تريدون تبدوها. كل فعالية تستخدم نقاط وبيانات هذه المجموعة فقط.",
+            reply_markup=events_keyboard(),
+        )
+        return True
+
     if normalized == "الالعاب":
         await message.reply_text(
             "🎮 ألعاب نيكسوس\nاختاروا اللعبة أو اكتبوا أمرها مباشرة داخل المجموعة.",
@@ -10833,6 +10874,40 @@ async def handle_game_text(message, chat_id, user, text, context):
         await message.reply_text("❌ مو هذا الشخص. ناقشوا الأدلة وجربوا مرة ثانية.")
         return True
     return False
+
+
+async def event_callback(update, context):
+    query = update.callback_query
+    message = query.message
+    if not message or message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
+        await query.answer("الفعاليات تعمل داخل المجموعة فقط.", show_alert=True)
+        return
+    chat_id = message.chat.id
+    user = query.from_user
+    if not nexus_is_enabled(chat_id) or chat_data(chat_id).get("bot_paused", False):
+        await query.answer("البوت متوقف في هذه المجموعة.", show_alert=True)
+        return
+    if not await is_admin(chat_id, user.id, context):
+        await query.answer("بدء الفعاليات خاص بمالك المجموعة والمشرفين.", show_alert=True)
+        return
+
+    action = query.data or ""
+    if action == "event:daily":
+        await query.answer("بدأ تحدي اليوم!")
+        await message.reply_text(daily_challenge_text(chat_id))
+        return
+    if action == "event:games":
+        await query.answer()
+        await message.reply_text(
+            "🎮 ألعاب نيكسوس\\nاختاروا لعبة من الألعاب الموجودة:",
+            reply_markup=games_keyboard(),
+        )
+        return
+    if action == "event:truth":
+        await query.answer("بدأت فعالية الصراحة أو التحدي!")
+        await start_game(chat_id, message, "truth", user)
+        return
+    await query.answer("هذه الفعالية غير متاحة حالياً.", show_alert=True)
 
 
 async def game_callback(update, context):
@@ -11153,6 +11228,7 @@ def build_application(token=None):
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("nexuscapabilities", nexus_capabilities))
     app.add_handler(CallbackQueryHandler(nexus_owner_command_callback, pattern=r"^nxo:"))
+    app.add_handler(CallbackQueryHandler(event_callback, pattern=r"^event:"))
     app.add_handler(CallbackQueryHandler(game_callback, pattern=r"^game:"))
     app.add_handler(CallbackQueryHandler(menu_callback))
 
