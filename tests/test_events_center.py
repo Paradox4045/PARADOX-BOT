@@ -122,13 +122,14 @@ class EventsCenterTests(unittest.IsolatedAsyncioTestCase):
         )
         context = SimpleNamespace()
         info = {"title": ""}
+        active_states = {}
         with (
             patch.object(bot, "handle_nexus_forget_command", new=AsyncMock(return_value=False)),
             patch.object(bot, "handle_bot_pause_control", new=AsyncMock(return_value=False)),
             patch.object(bot, "handle_nexus_control", new=AsyncMock(return_value=False)),
             patch.object(bot, "handle_bulk_open_restrictions", new=AsyncMock(return_value=False)),
             patch.object(bot, "handle_lift_restrictions", new=AsyncMock(return_value=False)),
-            patch.object(bot, "nexus_is_enabled", return_value=True),
+            patch.object(bot, "nexus_is_enabled", return_value=False),
             patch.object(bot, "chat_data", return_value=info),
             patch.object(bot, "active_game_states", return_value=active_states),
             patch.object(bot, "handle_game_text", new=AsyncMock(return_value=True)) as game_handler,
