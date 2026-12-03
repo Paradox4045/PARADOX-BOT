@@ -7961,6 +7961,47 @@ def nexus_achievement_badges(chat_id, user_id):
     return badges
 
 
+def nexus_member_public_summary(chat_id, user_id, display_name, mode="all"):
+    info = nexus_feature_defaults(chat_data(chat_id))
+    uid = str(user_id)
+    record = info.get("nexus_reputation", {}).get(uid, {})
+    profile = info.get("nexus_member_profiles", {}).get(uid, {})
+    activity = info.get("activity", {}).get(uid, {})
+    messages = max(0, int(profile.get("message_count", record.get("messages", activity.get("count", 0)) or 0) or 0))
+    points = max(0, int(record.get("points", 0) or 0))
+    badges = nexus_achievement_badges(chat_id, user_id)
+    owned = [REPUTATION_SHOP[k]["title"] for k in record.get("owned_titles", []) if k in REPUTATION_SHOP]
+    ranking = sorted(info.get("nexus_reputation", {}).items(), key=lambda item: int(item[1].get("points", 0) or 0), reverse=True)
+    rank = next((i for i, (member_id, _) in enumerate(ranking, 1) if str(member_id) == uid), None)
+    next_level = next((limit for limit in (5, 20, 50, 100, 200) if limit > points), None)
+    progress = f"باقي {next_level - points} نقطة للمستوى التالي" if next_level else "وصلت أعلى مستوى"
+    if mode == "title":
+        return f"🏷️ ألقاب {display_name}:\n" + ("\n".join("• " + title for title in owned) if owned else "ما عنده ألقاب مشتراة حالياً.")
+    if mode == "achievements":
+        return (
+            f"🏅 إنجازات {display_name}\n\n💬 الرسائل: {messages}\n⭐ النقاط: {points}\n"
+            f"📈 المستوى: {nexus_reputation_level(points)}\n"
+            f"🎖️ الأوسمة ({len(badges)}):\n" +
+            ("\n".join("• " + badge for badge in badges) if badges else "• ما حصل أوسمة بعد.") +
+            "\n\n🏷️ الألقاب: " + (", ".join(owned) if owned else "لا يوجد")
+        )
+    if mode == "reputation":
+        return (
+            f"⭐ سمعة {display_name}\n\n📈 المستوى: {nexus_reputation_level(points)}\n"
+            f"⭐ النقاط: {points}\n🏆 الترتيب: " + (f"#{rank}" if rank else "غير مصنف بعد") +
+            f"\n📊 التقدم: {progress}"
+        )
+    return (
+        f"👤 ملف {display_name} في المجموعة\n\n"
+        f"⭐ السمعة: {points} نقطة\n📈 المستوى: {nexus_reputation_level(points)}\n"
+        f"🏆 الترتيب: " + (f"#{rank}" if rank else "غير مصنف بعد") +
+        f"\n📊 {progress}\n💬 الرسائل: {messages}\n"
+        f"🏷️ الألقاب: " + (", ".join(owned) if owned else "لا يوجد") +
+        f"\n🎖️ الأوسمة ({len(badges)}):\n" +
+        ("\n".join("• " + badge for badge in badges) if badges else "• ما حصل أوسمة بعد.")
+    )
+
+
 def nexus_achievement_summary(chat_id, user_id):
     info = nexus_feature_defaults(chat_data(chat_id))
     uid = str(user_id)
@@ -8004,6 +8045,38 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
     raw = (text or "").strip()
     normalized = normalize_game_text(raw)
     info = nexus_feature_defaults(chat_data(chat_id))
+
+    # Public member lookup: any group member can inspect a replied-to member or a numeric Telegram ID.
+    lookup_modes = {
+        "لقبه": "title", "اللقب": "title", "القابه": "title",
+        "انجازاته": "achievements", "اوسمته": "achievements",
+        "سمعته": "reputation", "مستواه": "reputation",
+        "معلوماته": "all", "ملفه": "all", "ملف العضو": "all",
+    }
+    lookup_mode = None
+    target_id = None
+    command_key = normalized
+    for command in sorted(lookup_modes, key=len, reverse=True):
+        if command_key == command or command_key.startswith(command + " "):
+            lookup_mode = lookup_modes[command]
+            tail = raw[len(command):].strip()
+            if tail.isdigit():
+                target_id = int(tail)
+            break
+    if lookup_mode:
+        target_user = getattr(getattr(message, "reply_to_message", None), "from_user", None)
+        if target_user is None and target_id is None:
+            await message.reply_text("رد على رسالة العضو واكتب: لقبه / إنجازاته / سمعته / معلوماته، أو اكتب الأمر وبعده آيدي العضو.")
+            return True
+        if target_user is None:
+            try:
+                member = await context.bot.get_chat_member(chat_id, target_id)
+                target_user = member.user
+            except Exception:
+                await message.reply_text("ما گدرت ألقى هذا العضو بهالمجموعة. تأكد من الآيدي أو استخدم الرد على رسالته.")
+                return True
+        await message.reply_text(nexus_member_public_summary(chat_id, target_user.id, target_user.full_name, lookup_mode))
+        return True
 
     if normalized in ("انجازاتي", "اوسمتي"):
         await message.reply_text(nexus_achievement_summary(chat_id, user.id))
