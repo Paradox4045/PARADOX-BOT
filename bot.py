@@ -1793,6 +1793,7 @@ def role_menu_keyboard(chat_id):
 
 def management_keyboard(chat_id, include_logs=True):
     rows = [
+        [InlineKeyboardButton("👑 إدارة الرتب والصلاحيات", callback_data=f"rm:{chat_id}")],
         [InlineKeyboardButton("🧠 الدرع الذكي", callback_data=f"shield:{chat_id}")],
         [InlineKeyboardButton("🛡️ الحماية التلقائية", callback_data=f"ap:{chat_id}")],
         [InlineKeyboardButton("🧭 مركز الحماية والأمان", callback_data=f"sec:{chat_id}")],
@@ -2284,8 +2285,6 @@ def statistics_keyboard(chat_id, include_logs=True):
         [InlineKeyboardButton("⛔ المقيّدون", callback_data=f"sx:{chat_id}:restricted")],
     ]
     rows.append([InlineKeyboardButton("📊 مركز الإحصائيات والتقارير", callback_data=f"an:{chat_id}")])
-    if include_logs:
-        rows.append([InlineKeyboardButton("📋 سجل الإدارة", callback_data=f"sx:{chat_id}:logs")])
     rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
     return InlineKeyboardMarkup(rows)
 
@@ -3609,7 +3608,6 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "members_menu": (
                 "👥 إدارة الأعضاء\nاختار الأداة المطلوبة:",
                 [
-                    [InlineKeyboardButton("👑 إدارة الرتب والصلاحيات", callback_data="rank_system")],
                     [InlineKeyboardButton("⭐ نظام السمعة والتقييم", callback_data="reputation_center")],
                     [InlineKeyboardButton("📋 أوامر الأعضاء", callback_data="voice_commands_members")],
                 ],
@@ -3625,8 +3623,6 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "tools_menu": (
                 "🧰 الأدوات والخدمات\nاختار الأداة المطلوبة:",
                 [
-                    [InlineKeyboardButton("🎮 الألعاب", callback_data="games_center")],
-                    [InlineKeyboardButton("فاتني شنو؟", callback_data="recap_info")],
                     [InlineKeyboardButton("💾 النسخ الاحتياطي والاستعادة", callback_data="backup_center")],
                     [InlineKeyboardButton("📋 دليل الأوامر", callback_data="commands_help")],
                 ],
