@@ -3153,11 +3153,8 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("ما عندك صلاحية فتح مركز الإحصائيات.", show_alert=True)
             return
         rows = [
-            [InlineKeyboardButton("📊 الملخص العام الحالي", callback_data=f"sx:{chat_id}:overview")],
-            [InlineKeyboardButton("💬 الرسائل والتفاعل", callback_data=f"sx:{chat_id}:activity")],
+            [InlineKeyboardButton("🧾 إعدادات التقارير اليومية", callback_data=f"report_center:{chat_id}")],
         ]
-
-        rows.append([InlineKeyboardButton("🧾 إعدادات التقارير اليومية", callback_data=f"report_center:{chat_id}")])
         rows.append([InlineKeyboardButton("⬅️ رجوع للإحصائيات", callback_data=f"sg:{chat_id}")])
         await query.answer()
         await query.edit_message_text(
