@@ -9282,7 +9282,7 @@ async def handle_bulk_open_restrictions(message, chat_id, actor, context):
     """Open every PARADOX-tracked mute or restriction of the requested kind in this group."""
     raw = (message.text or "").strip()
     normalized = " ".join(normalize_game_text(raw).replace("_", " ").split())
-    normalized = re.sub(r"^(?:يا\\s+)?(?:نيكسوس|نكسوس)\\s+", "", normalized)
+    normalized = re.sub(r"^(?:يا\s+)?(?:نيكسوس|نكسوس)\s+", "", normalized)
     commands = {
         "فتح المكتومين": ("muted", "فك كتم الجميع"),
         "فتح المقيدين": ("restricted", "رفع التقييد عن الجميع"),
@@ -9330,6 +9330,17 @@ async def handle_bulk_open_restrictions(message, chat_id, actor, context):
                     skipped += 1
                     continue
 
+            other_key = "restricted" if record_key == "muted" else "muted"
+            other_records = info.setdefault(other_key, {})
+            if key in other_records:
+                # Keep the remaining restriction active when a member has both labels.
+                records.pop(key, None)
+                if record_key == "muted":
+                    info.setdefault("warnings", {}).pop(key, None)
+                success += 1
+                log_action(chat_id, actor, action_label, member.user)
+                continue
+
             if status == "restricted":
                 await unmute_member(chat_id, target_id, context)
             else:
@@ -9337,12 +9348,8 @@ async def handle_bulk_open_restrictions(message, chat_id, actor, context):
                 restore_map.pop(key, None)
 
             records.pop(key, None)
-            # Clear the opposite PARADOX label only after the same member's restriction is restored.
             if record_key == "muted":
-                info.setdefault("restricted", {}).pop(key, None)
                 info.setdefault("warnings", {}).pop(key, None)
-            else:
-                info.setdefault("muted", {}).pop(key, None)
             success += 1
             log_action(chat_id, actor, action_label, member.user)
         except TelegramError:
@@ -9355,10 +9362,10 @@ async def handle_bulk_open_restrictions(message, chat_id, actor, context):
     save_data()
     label = "المكتومين" if record_key == "muted" else "المقيّدين"
     await message.reply_text(
-        f"🧹 اكتملت عملية فتح {label}.\\n"
-        f"✅ تم الفتح: {success}\\n"
-        f"⏭️ تم التجاوز (غادروا/محظورون/مشرفون أو رتبتهم أعلى): {skipped}\\n"
-        f"❌ تعذر: {failed}\\n"
+        f"🧹 اكتملت عملية فتح {label}.\n"
+        f"✅ تم الفتح: {success}\n"
+        f"⏭️ تم التجاوز (غادروا/محظورون/مشرفون أو رتبتهم أعلى): {skipped}\n"
+        f"❌ تعذر: {failed}\n"
         "🔒 الحظر ما تغيّر."
     )
     return True
