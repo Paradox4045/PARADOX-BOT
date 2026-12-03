@@ -2779,7 +2779,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if action.startswith("shield_set_sensitivity:"):
         try:
-            _, _, raw_chat, level = action.split(":", 3)
+            _, raw_chat, level = action.split(":", 2)
             chat_id = int(raw_chat)
         except (ValueError, TypeError):
             await query.answer("بيانات غير صحيحة.", show_alert=True)
