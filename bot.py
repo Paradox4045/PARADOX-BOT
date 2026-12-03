@@ -9286,6 +9286,7 @@ async def handle_bulk_open_restrictions(message, chat_id, actor, context):
     commands = {
         "فتح المكتومين": ("muted", "فك كتم الجميع"),
         "رفع التقييد عن المقيدين": ("restricted", "رفع التقييد عن الجميع"),
+        "رفع التقييد": ("restricted", "رفع التقييد عن الجميع"),
         # Accept natural, commonly typed variants while keeping the action explicit.
         "رفع التقييد عن المقيد": ("restricted", "رفع التقييد عن الجميع"),
         "فك التقييد عن المقيدين": ("restricted", "رفع التقييد عن الجميع"),
