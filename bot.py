@@ -4825,6 +4825,133 @@ def _search_jamendo_audio(query):
     return None
 
 
+def _archive_license_allowed(license_url):
+    """Allow only licenses that explicitly permit redistribution; exclude NC and ND."""
+    value = str(license_url or "").strip().lower()
+    return bool(re.fullmatch(
+        "https?://creativecommons[.]org/(?:licenses/(?:by|by-sa)/(?:2[.]0|2[.]5|3[.]0|4[.]0)|publicdomain/(?:zero|mark)/1[.]0)/?",
+        value,
+    ))
+
+
+def _search_archive_audio(query):
+    """Find and download a complete Internet Archive audio file with a redistribution-safe license."""
+    safe_query = str(query or "").replace('"', " ").replace(chr(92), " ").strip()
+    if not safe_query:
+        return None
+
+    search_response = requests.get(
+        "https://archive.org/advancedsearch.php",
+        params={
+            "q": f'mediatype:audio AND (title:"{safe_query}" OR creator:"{safe_query}")',
+            "fl[]": ["identifier", "title", "creator"],
+            "rows": 12,
+            "page": 1,
+            "output": "json",
+        },
+        timeout=(8, 20),
+    )
+    search_response.raise_for_status()
+    docs = search_response.json().get("response", {}).get("docs", [])
+    max_bytes = 20 * 1024 * 1024
+    extension_priority = {".mp3": 0, ".m4a": 1}
+
+    for item in docs:
+        identifier = str(item.get("identifier") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", identifier):
+            continue
+        try:
+            metadata_response = requests.get(
+                f"https://archive.org/metadata/{identifier}",
+                timeout=(8, 20),
+            )
+            metadata_response.raise_for_status()
+            item_data = metadata_response.json()
+            metadata = item_data.get("metadata") or {}
+            license_url = metadata.get("licenseurl") or item_data.get("licenseurl")
+            if isinstance(license_url, list):
+                license_url = license_url[0] if license_url else ""
+            if not _archive_license_allowed(license_url):
+                continue
+
+            candidates = []
+            for file_info in item_data.get("files", []):
+                filename = str(file_info.get("name") or "")
+                suffix = Path(filename).suffix.lower()
+                if suffix not in extension_priority or "/" in filename or chr(92) in filename:
+                    continue
+                if file_info.get("private") is True:
+                    continue
+                source = str(file_info.get("source") or "").lower()
+                if source and source != "original":
+                    continue
+                try:
+                    size = int(file_info.get("size") or 0)
+                except (TypeError, ValueError):
+                    size = 0
+                if size > max_bytes:
+                    continue
+                candidates.append((extension_priority[suffix], size, filename))
+
+            for _, _, filename in sorted(candidates):
+                encoded_name = requests.utils.quote(filename, safe="")
+                download_url = f"https://archive.org/download/{identifier}/{encoded_name}"
+                audio_response = requests.get(
+                    download_url,
+                    stream=True,
+                    timeout=(10, 45),
+                    allow_redirects=True,
+                )
+                audio_response.raise_for_status()
+                if not str(audio_response.url).startswith("https://"):
+                    audio_response.close()
+                    continue
+                content_length = audio_response.headers.get("Content-Length")
+                if content_length:
+                    try:
+                        if int(content_length) > max_bytes:
+                            audio_response.close()
+                            continue
+                    except (TypeError, ValueError):
+                        pass
+
+                temp = tempfile.NamedTemporaryFile(
+                    prefix="paradox_archive_", suffix=suffix, delete=False
+                )
+                total = 0
+                try:
+                    for chunk in audio_response.iter_content(chunk_size=128 * 1024):
+                        if not chunk:
+                            continue
+                        total += len(chunk)
+                        if total > max_bytes:
+                            raise ValueError("Internet Archive audio exceeds the configured size limit")
+                        temp.write(chunk)
+                    temp.close()
+                    audio_response.close()
+                    if total == 0:
+                        os.unlink(temp.name)
+                        continue
+                    return {
+                        "path": temp.name,
+                        "title": str(metadata.get("title") or item.get("title") or query).strip()[:64],
+                        "artist": str(metadata.get("creator") or item.get("creator") or "").strip()[:64],
+                        "license": str(license_url).strip(),
+                    }
+                except Exception:
+                    temp.close()
+                    audio_response.close()
+                    try:
+                        os.unlink(temp.name)
+                    except OSError:
+                        pass
+                    raise
+        except Exception as error:
+            logger.debug("Internet Archive candidate %s skipped: %s", identifier, error)
+            continue
+    return None
+
+
 async def add_song(update, context):
     """Add an audio file replied to by the group owner to this group's library."""
     message = update.effective_message
@@ -4937,7 +5064,6 @@ async def search_song(message, chat_id, query):
                     f"👤 {result['artist']}" if result["artist"] else "",
                     "ملف صوتي كامل — Jamendo",
                     f"الترخيص: {result['license']}",
-                    f"صفحة المصدر: {result['source_url']}" if result["source_url"] else "",
                 ]
                 with open(temp_path, "rb") as audio_file:
                     await message.reply_audio(
@@ -4953,6 +5079,36 @@ async def search_song(message, chat_id, query):
                     )
                 await status.delete()
                 return
+
+        # Secondary source: Internet Archive, restricted to explicit redistribution-friendly licenses.
+        try:
+            result = await asyncio.to_thread(_search_archive_audio, query)
+        except Exception as error:
+            logger.warning("Internet Archive search unavailable: %s", error)
+            result = None
+
+        if result:
+            temp_path = result["path"]
+            caption_parts = [
+                f"🎵 {result['title']}",
+                f"👤 {result['artist']}" if result["artist"] else "",
+                "ملف صوتي كامل — Internet Archive",
+                f"الترخيص: {result['license']}",
+            ]
+            with open(temp_path, "rb") as audio_file:
+                await message.reply_audio(
+                    audio=audio_file,
+                    title=result["title"][:64],
+                    performer=result["artist"][:64] if result["artist"] else None,
+                    caption="\n".join(part for part in caption_parts if part)[:900],
+                    reply_to_message_id=message.message_id,
+                    read_timeout=60,
+                    write_timeout=60,
+                    connect_timeout=20,
+                    pool_timeout=20,
+                )
+            await status.delete()
+            return
 
         # Do not send short catalog previews; only complete permitted audio files are sent.
         await status.edit_text(
