@@ -10193,6 +10193,20 @@ async def moderate(update, context):
         return
 
     nexus_enabled = nexus_is_enabled(chat.id)
+
+    # اختيارات صراحة/تحدي النصية تُوجَّه قبل أي عقل أو أمر عام قد يستهلك الرسالة.
+    if normalize_game_text(text).strip() in ("صراحة", "تحدي"):
+        current_game_states = active_game_states(chat_data(chat.id))
+        if any(
+            isinstance(state, dict) and state.get("type") == "truth_choice_text"
+            for state in current_game_states.values()
+        ):
+            if await handle_game_text(
+                message, chat.id, user, text, context,
+                allow_events=nexus_enabled,
+            ):
+                return
+
     if nexus_enabled:
         # هذه الموافقات والأوامر تخص عقل نيكسوس فقط، ولا توقف إدارة المجموعة.
         if await handle_nexus_owner_text_approval(message, chat, user, context, text):
