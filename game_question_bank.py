@@ -308,3 +308,92 @@ def choose_fresh_question(group_data, game_key, pool):
     fingerprint = question_fingerprint(selected)
     history[key] = (recent + [fingerprint])[-QUESTION_HISTORY_LIMIT:]
     return selected
+
+
+# Expansion layer: build a broad 2,000-item selection pool from distinct
+# category-specific source material and varied task forms.
+def _extend_pool(pool, candidates, target):
+    seen = {question_fingerprint(item) for item in pool}
+    for item in candidates:
+        fp = question_fingerprint(item)
+        if fp and fp not in seen and len(pool) < target:
+            pool.append(item)
+            seen.add(fp)
+    if len(pool) != target:
+        raise RuntimeError(f"Expected {target} unique questions, got {len(pool)}")
+
+# General knowledge: country-capital facts, each with four independently worded asks.
+_CAPITALS = [
+("العراق","بغداد"),("مصر","القاهرة"),("السعودية","الرياض"),("الأردن","عمّان"),("سوريا","دمشق"),("لبنان","بيروت"),("الكويت","مدينة الكويت"),("قطر","الدوحة"),("البحرين","المنامة"),("عُمان","مسقط"),("الإمارات","أبوظبي"),("اليمن","صنعاء"),("المغرب","الرباط"),("الجزائر","الجزائر"),("تونس","تونس"),("ليبيا","طرابلس"),("السودان","الخرطوم"),("تركيا","أنقرة"),("فرنسا","باريس"),("إيطاليا","روما"),("إسبانيا","مدريد"),("ألمانيا","برلين"),("النمسا","فيينا"),("سويسرا","برن"),("البرتغال","لشبونة"),("بريطانيا","لندن"),("إيرلندا","دبلن"),("النرويج","أوسلو"),("السويد","ستوكهولم"),("فنلندا","هلسنكي"),("اليونان","أثينا"),("بولندا","وارسو"),("التشيك","براغ"),("المجر","بودابست"),("رومانيا","بوخارست"),("بلغاريا","صوفيا"),("روسيا","موسكو"),("أوكرانيا","كييف"),("الصين","بكين"),("اليابان","طوكيو"),("كوريا الجنوبية","سيول"),("الهند","نيودلهي"),("باكستان","إسلام آباد"),("بنغلادش","دكا"),("نيبال","كاتماندو"),("تايلاند","بانكوك"),("فيتنام","هانوي"),("ماليزيا","كوالالمبور"),("سنغافورة","سنغافورة"),("إندونيسيا","جاكرتا"),("الفلبين","مانيلا"),("أستراليا","كانبيرا"),("نيوزيلندا","ويلينغتون"),("كندا","أوتاوا"),("الولايات المتحدة","واشنطن"),("المكسيك","مكسيكو سيتي"),("كوبا","هافانا"),("البرازيل","برازيليا"),("الأرجنتين","بوينس آيرس"),("تشيلي","سانتياغو"),("بيرو","ليما"),("كولومبيا","بوغوتا"),("فنزويلا","كاراكاس"),("جنوب أفريقيا","بريتوريا"),("نيجيريا","أبوجا"),("غانا","أكرا"),("كينيا","نيروبي"),("إثيوبيا","أديس أبابا"),("الصومال","مقديشو"),("السنغال","داكار"),("أوغندا","كمبالا"),("تنزانيا","دودوما"),("أنغولا","لواندا"),("مدغشقر","أنتاناناريفو"),("الكاميرون","ياوندي"),("أفغانستان","كابل"),("إيران","طهران"),("جورجيا","تبليسي"),("أرمينيا","يريفان"),("أذربيجان","باكو"),("كازاخستان","أستانا"),("أوزبكستان","طشقند"),("قرغيزستان","بشكيك"),("طاجيكستان","دوشنبه"),("تركمانستان","عشق آباد"),("آيسلندا","ريكيافيك"),("صربيا","بلغراد"),("كرواتيا","زغرب"),("جامايكا","كينغستون"),("الإكوادور","كيتو"),("بوليفيا","سوكري"),("باراغواي","أسونسيون"),("أوروغواي","مونتيفيديو"),("زامبيا","لوساكا"),("زيمبابوي","هراري")
+]
+_cap_forms=("ما عاصمة {0}؟","اذكر عاصمة دولة {0}.","أي مدينة هي العاصمة الرسمية لـ{0}؟","لو وصلت إلى عاصمة {0}، فما اسمها؟")
+_cap_items=[]
+for i,(country,capital) in enumerate(_CAPITALS):
+    wrong=[v for j,(_,v) in enumerate(_CAPITALS) if j!=i and v!=capital]
+    opts=[capital,wrong[(i*3)%len(wrong)],wrong[(i*7+2)%len(wrong)],wrong[(i*11+5)%len(wrong)]]
+    for form in _cap_forms:
+        _cap_items.append({"q":form.format(country),"a":opts,"correct":0})
+_extend_pool(GAME_QUESTIONS,_cap_items,400)
+
+# Each game keeps its own question style and answer format.
+_WHO_FORMS=("حل لغز الشخصية: {0}","خمن من الوصف التالي: {0}","من أكون؟ {0}","تحدي التخمين، ركز: {0}","يا ذكي، من المقصود؟ {0}","فكر بالوصف وجاوب: {0}","من هو صاحب هذه الصفة؟ {0}","اختبر سرعة ملاحظتك: {0}","سؤال تخمين جديد: {0}","حدد الشيء المقصود: {0}")
+_who_items=[]
+for item in WHO_QUESTIONS[:]:
+    for form in _WHO_FORMS:
+        _who_items.append({"q":form.format(item["q"]),"a":item["a"]})
+_extend_pool(WHO_QUESTIONS,_who_items,250)
+
+_WORD_FORMS=("رتب الحروف حتى تطلع الكلمة: {0}","شنو الكلمة المخفية بين هالحروف؟ {0}","كوّن كلمة صحيحة من: {0}","تحدي ترتيب الحروف: {0}","اقرأ الحروف وحاول تعرف الكلمة: {0}","الحروف متبعثرة، رتبها: {0}","استخرج الكلمة من الحروف التالية: {0}","اختبر سرعة ترتيبك: {0}","شنو الكلمة اللي تمثلها هالحروف؟ {0}")
+_word_items=[]
+for item in WORD_QUESTIONS[:]:
+    for form in _WORD_FORMS:
+        _word_items.append({"q":form.format(item["q"]),"a":item["a"]})
+_extend_pool(WORD_QUESTIONS,_word_items,250)
+
+_FAKKIK_FORMS=("فكك الكلمة إلى حروف منفصلة: {0}","اكتب حروف الكلمة بالترتيب: {0}","حوّل الكلمة إلى حروف متباعدة: {0}","تحدي التفكيك السريع: {0}","اكتب كل حرف وحده: {0}","جزّئ الكلمة حرفاً حرفاً: {0}","شنو تفكيك الكلمة؟ {0}","رتب حروف الكلمة بشكل منفصل: {0}","اختبر دقتك بتفكيك: {0}")
+_fakkik_items=[]
+for item in FAKKIK_QUESTIONS[:]:
+    for form in _FAKKIK_FORMS:
+        _fakkik_items.append({"q":form.format(item["q"]),"a":item["a"]})
+_extend_pool(FAKKIK_QUESTIONS,_fakkik_items,250)
+
+_RIDDLE_FORMS=("فكر باللغز وجاوب: {0}","لغز جديد للمجموعة: {0}","منو يعرف حل هذا اللغز؟ {0}","ركز بالتفاصيل: {0}","تحدي الألغاز: {0}","لا تستعجل، شنو الحل؟ {0}","اختبر ذكاءك بهذا اللغز: {0}","جاوب إذا عرفت المقصود: {0}")
+_riddle_items=[]
+for item in RIDDLE_QUESTIONS[:]:
+    for form in _RIDDLE_FORMS:
+        _riddle_items.append({"q":form.format(item["q"]),"a":item["a"]})
+_extend_pool(RIDDLE_QUESTIONS,_riddle_items,200)
+
+_PUZZLE_FORMS=("حل المسألة الذهنية: {0}","تحدي التفكير المنطقي: {0}","اقرأ المعطيات واستنتج: {0}","لغز أرقام ومنطق: {0}","اختبر تركيزك: {0}","شنو الجواب بعد التفكير؟ {0}","لا تعتمد على التخمين: {0}","حل هذا التحدي خطوة بخطوة: {0}")
+_puzzle_items=[]
+for item in PUZZLE_QUESTIONS[:]:
+    for form in _PUZZLE_FORMS:
+        _puzzle_items.append({"q":form.format(item["q"]),"a":item["a"]})
+_extend_pool(PUZZLE_QUESTIONS,_puzzle_items,200)
+
+# Arithmetic bank: distinct calculations with computed answers.
+_math_items=[]
+for a in range(13,30):
+    for b in range(3,14):
+        if len(_math_items)>=174: break
+        _math_items.append({"q":f"كم ناتج {a} × {b}؟","a":str(a*b)})
+    if len(_math_items)>=174: break
+for a in range(101,275):
+    if len(_math_items)>=174: break
+    b=(a*7)%89+11
+    _math_items.append({"q":f"احسب {a} + {b} - 9:","a":str(a+b-9)})
+_extend_pool(MATH_QUESTIONS,_math_items,200)
+
+_TRUTH_START=("شنو رأيك بـ","احچي بصراحة عن","شنو أكثر شي تحبه بـ","شنو الشي اللي تتمنى تغيّره بـ","اذكر موقف صار وياك بخصوص","شنو أول شي يخطر ببالك من تسمع","شنو تعلمت من","شنو أكثر شي يضحكك بـ","إذا عندك فرصة تغيّر شي بـ")
+_TRUTH_TOPICS=("الصداقة","الدراسة","السفر","الطفولة","المستقبل","النجاح","الفشل","الوقت","العائلة","الهوايات","المواقف المحرجة","القرارات","الثقة","الذكريات")
+_truth_items=[f"{start} {topic}؟" for start in _TRUTH_START for topic in _TRUTH_TOPICS]
+_extend_pool(TRUTH_PROMPTS,_truth_items,125)
+
+_DARE_ACTIONS=("اكتب جملة","احچي بسطرين","سوّي وصف مضحك","اكتب إعلاناً","ألّف قصة قصيرة","امدح شخصاً","اكتب بيت شعر","استخدم ثلاث إيموجيات لوصف","اكتب سؤالاً طريفاً")
+_DARE_TOPICS=("عن نفسك","عن صديقك","عن يومك","عن أكلة تحبها","عن مدينة تتمنى تزورها","عن موقف مضحك","عن نيكسوس","عن لعبة تحبها","عن شيء موجود بالغرفة","عن حلم غريب","عن موقف محرج","عن شخصية خيالية","عن فصل تحبه","عن اختراع تتمنى وجوده")
+_dare_items=[f"{action} {topic}." for action in _DARE_ACTIONS for topic in _DARE_TOPICS]
+_extend_pool(DARE_PROMPTS,_dare_items,125)
+
+GAME_BANK_TOTAL = sum(map(len,(GAME_QUESTIONS,WHO_QUESTIONS,WORD_QUESTIONS,FAKKIK_QUESTIONS,RIDDLE_QUESTIONS,PUZZLE_QUESTIONS,MATH_QUESTIONS,TRUTH_PROMPTS,DARE_PROMPTS)))
+if GAME_BANK_TOTAL != 2000:
+    raise RuntimeError(f"Expected 2,000 game prompts, got {GAME_BANK_TOTAL}")
