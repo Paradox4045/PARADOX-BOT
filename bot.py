@@ -3783,13 +3783,13 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.edit_message_text(
             "🧠 مركز الذكاء الاصطناعي — نيكسوس\n\n"
             "هنا تگدر تتعرف على ميزات نيكسوس: المحادثة والذاكرة، المحقق الذكي، "
-            "العقل الجماعي، التنبؤ بالمشاكل، المدير التنفيذي، تحليل الشخصيات، وملخص المحادثات. "
+            "ذاكرة المجموعة الذكية، التنبيه المبكر للمشاكل، المدير التنفيذي، تحليل الشخصيات، وملخص المحادثات. "
             "وتگدر أيضاً تتحكم بالتفاعل الاجتماعي وإعدادات الذكاء.\n\n"
             "اختار القسم اللي تريد:",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🕵️ المحقق الذكي", callback_data="ai_feature:investigator")],
-                [InlineKeyboardButton("🧠 العقل الجماعي", callback_data="ai_feature:collective")],
-                [InlineKeyboardButton("🔮 التنبؤ بالمشاكل", callback_data="ai_feature:prediction")],
+                [InlineKeyboardButton("🧠 ذاكرة المجموعة الذكية", callback_data="ai_feature:collective")],
+                [InlineKeyboardButton("🔔 التنبيه المبكر للمشاكل", callback_data="ai_feature:prediction")],
                 [InlineKeyboardButton("👑 المدير التنفيذي الذكي", callback_data="ai_feature:executive")],
                 [InlineKeyboardButton("🧩 تحليل شخصيات الأعضاء", callback_data="ai_feature:profiles")],
                 [InlineKeyboardButton("📝 ملخص المحادثات", callback_data="ai_recap_info")],
@@ -3809,11 +3809,11 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "يحلل تسلسل الخلافات والرسائل المرتبطة بها، ويعرض الوقائع والتوقيتات للمشرفين. لا يصدر عقوبة تلقائية اعتماداً على استنتاج غير مؤكد."
             ),
             "collective": (
-                "🧠 العقل الجماعي",
+                "🧠 ذاكرة المجموعة الذكية",
                 "يجمع الذاكرة المترابطة وقرارات المجموعة وأحداثها السابقة، ويربط المحادثات الجديدة بالسياق القديم. تبقى ذاكرة كل مجموعة مستقلة تماماً حسب chat_id."
             ),
             "prediction": (
-                "🔮 التنبؤ بالمشاكل",
+                "🔔 التنبيه المبكر للمشاكل",
                 "يراقب مؤشرات النشاط غير الطبيعي والتوتر المتصاعد، وينبه المشرفين مبكراً دون اتخاذ عقوبة تلقائية."
             ),
             "executive": (
@@ -8083,7 +8083,7 @@ def nexus_prediction(chat_id):
     }
     save_data()
     return (
-        "🔮 التنبؤ بالمشاكل والدفاع التكيفي\n\n"
+        "🔔 التنبيه المبكر للمشاكل والدفاع التكيفي\n\n"
         f"مؤشر الضغط الأمني: {score}/100\n"
         f"التقييم: {level}\n"
         f"إنذارات آخر 24 ساعة: {warns}\n"
@@ -8560,7 +8560,7 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
         else:
             await message.reply_text(nexus_security_review(chat_id))
         return True
-    if normalized in ("التنبؤ بالمشاكل", "الدفاع التكيفي", "حاله الدفاع"):
+    if normalized in ("التنبيه المبكر للمشاكل", "الدفاع التكيفي", "حاله الدفاع"):
         if not await is_admin(chat_id, user.id, context):
             await message.reply_text("⛔ هذا التقرير خاص بالإدارة.")
         else:
@@ -8606,7 +8606,7 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
         await message.reply_text(f"تم حذف {deleted} معلومة من ذاكرة المجموعة.")
         return True
 
-    if normalized in ("العقل الجماعي", "ذاكره مترابطه"):
+    if normalized in ("ذاكرة المجموعة الذكية", "ذاكره مترابطه"):
         facts = []
         if brain_client is not None:
             try:
@@ -8628,7 +8628,7 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
             ]
         context_items = info.get("nexus_group_context", [])
         await message.reply_text(
-            "🧠 العقل الجماعي — ذاكرة هذه المجموعة\n\n"
+            "🧠 ذاكرة المجموعة الذكية — ذاكرة هذه المجموعة\n\n"
             f"حقائق المجموعة المحفوظة: {len(facts)}\n"
             f"رسائل السياق المتاحة: {len(context_items)}\n\n"
             + ("\n".join("• " + str(x) for x in facts[-10:]) if facts else "ماكو حقائق جماعية محفوظة بعد.")
