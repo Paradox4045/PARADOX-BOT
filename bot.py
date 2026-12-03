@@ -1600,9 +1600,9 @@ def main_menu(user_id=None):
         ],
         [
             InlineKeyboardButton("💬 التفاعل والترحيب", callback_data="interaction_menu"),
-            InlineKeyboardButton("🧰 الأدوات والخدمات", callback_data="tools_menu"),
+            InlineKeyboardButton("🧰 الأدوات المساعدة", callback_data="tools_menu"),
         ],
-        [InlineKeyboardButton("⚙️ إعدادات المجموعة", callback_data="group_settings_menu")],
+        [InlineKeyboardButton("📋 قوانين المجموعة", callback_data="group_settings_menu")],
     ]
     if user_id is not None and is_bot_owner(user_id):
         rows.append([InlineKeyboardButton(
@@ -1787,18 +1787,19 @@ def role_menu_keyboard(chat_id):
             f"{emoji} {title} · {count}",
             callback_data=f"ar:{chat_id}:{role}",
         )])
-    rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
+    rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")])
     return InlineKeyboardMarkup(rows)
 
 
 def management_keyboard(chat_id, include_logs=True):
     rows = [
-        [InlineKeyboardButton("🧠 الدرع الذكي", callback_data=f"shield:{chat_id}")],
-        [InlineKeyboardButton("🛡️ الحماية التلقائية", callback_data=f"ap:{chat_id}")],
-        [InlineKeyboardButton("🧭 مركز الحماية والأمان", callback_data=f"sec:{chat_id}")],
+        [InlineKeyboardButton("👑 إدارة الرتب والصلاحيات", callback_data=f"rm:{chat_id}")],
+        [InlineKeyboardButton("🧠 حالة الدرع الذكي", callback_data=f"shield:{chat_id}")],
+        [InlineKeyboardButton("🛡️ نظام الحماية التلقائي", callback_data=f"ap:{chat_id}")],
+        [InlineKeyboardButton("🧭 مركز الأمان", callback_data=f"sec:{chat_id}")],
     ]
     if include_logs:
-        rows.append([InlineKeyboardButton("📋 سجل الإدارة", callback_data=f"al:{chat_id}")])
+        rows.append([InlineKeyboardButton("📜 سجل الإدارة والأحداث", callback_data=f"al:{chat_id}")])
         rows.append([InlineKeyboardButton("📜 سجل العقوبات والتراجع", callback_data=f"ph:{chat_id}")])
     rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
     return InlineKeyboardMarkup(rows)
@@ -2283,9 +2284,7 @@ def statistics_keyboard(chat_id, include_logs=True):
          InlineKeyboardButton("🚫 المحظورون", callback_data=f"sx:{chat_id}:banned")],
         [InlineKeyboardButton("⛔ المقيّدون", callback_data=f"sx:{chat_id}:restricted")],
     ]
-    rows.append([InlineKeyboardButton("📊 مركز الإحصائيات والتقارير", callback_data=f"an:{chat_id}")])
-    if include_logs:
-        rows.append([InlineKeyboardButton("📋 سجل الإدارة", callback_data=f"sx:{chat_id}:logs")])
+    rows.append([InlineKeyboardButton("📊 التقارير والإحصائيات", callback_data=f"an:{chat_id}")])
     rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
     return InlineKeyboardMarkup(rows)
 
@@ -2811,7 +2810,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         raid_enabled = bool(info.get("raid_protection_enabled", True))
         protection_enabled = bool(info.get("protection_enabled", True))
         shield_lines = [
-            "🧠 الدرع الذكي",
+            "🧠 حالة الدرع الذكي",
             "",
             f"الحماية العامة: {'🟢 مفعّلة' if protection_enabled else '🔴 متوقفة'}",
             f"أنواع القفل المفعّلة: {enabled_locks}/{len(LOCK_TYPES)}",
@@ -2824,7 +2823,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         shield_keyboard = InlineKeyboardMarkup([
             [InlineKeyboardButton("🎚️ حساسية رصد الهجمات", callback_data=f"shield_sensitivity:{chat_id}")],
             [InlineKeyboardButton("⚙️ إعدادات الحماية", callback_data=f"ap:{chat_id}")],
-            [InlineKeyboardButton("🧭 مركز الحماية والأمان", callback_data=f"sec:{chat_id}")],
+            [InlineKeyboardButton("🧭 مركز الأمان", callback_data=f"sec:{chat_id}")],
             [InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")],
         ])
         await query.answer()
@@ -2909,13 +2908,12 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         rows = [
             [InlineKeyboardButton("🛡️ إعدادات الحماية الحالية", callback_data=f"ap:{chat_id}")],
         ]
-        if await has_permission(chat_id, user.id, "logs", context):
-            rows.append([InlineKeyboardButton("📋 سجل الإدارة والأحداث", callback_data=f"al:{chat_id}")])
+
         rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")])
         await query.answer()
         await query.edit_message_text(
-            "🧭 مركز الحماية والأمان\n\n"
-            "يجمع أدوات الحماية وسجل الأحداث في مكان واحد.\n\n"
+            "🧭 مركز الأمان\n\n"
+            "يجمع أدوات الحماية وإعداداتها في مكان واحد.\n\n"
             "المكونات المجدولة للتطوير:\n"
             "• مركز العمليات الذكي\n"
             "• الدفاع التكيفي\n"
@@ -3155,16 +3153,12 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("ما عندك صلاحية فتح مركز الإحصائيات.", show_alert=True)
             return
         rows = [
-            [InlineKeyboardButton("📊 الملخص العام الحالي", callback_data=f"sx:{chat_id}:overview")],
-            [InlineKeyboardButton("💬 الرسائل والتفاعل", callback_data=f"sx:{chat_id}:activity")],
+            [InlineKeyboardButton("🧾 إعدادات التقارير اليومية", callback_data=f"report_center:{chat_id}")],
         ]
-        if await has_permission(chat_id, user.id, "logs", context):
-            rows.append([InlineKeyboardButton("📋 سجل الإدارة", callback_data=f"sx:{chat_id}:logs")])
-        rows.append([InlineKeyboardButton("🧾 إعدادات التقارير اليومية", callback_data=f"report_center:{chat_id}")])
         rows.append([InlineKeyboardButton("⬅️ رجوع للإحصائيات", callback_data=f"sg:{chat_id}")])
         await query.answer()
         await query.edit_message_text(
-            "📊 مركز الإحصائيات والتقارير\n\n"
+            "📊 التقارير والإحصائيات\n\n"
             "يجمع لوحة مراقبة المجموعة والتقارير اليومية الذكية.\n\n"
             "المكونات المجدولة للتطوير:\n"
             "• لوحة مراقبة حالة المجموعة ونشاطها\n"
@@ -3609,8 +3603,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "members_menu": (
                 "👥 إدارة الأعضاء\nاختار الأداة المطلوبة:",
                 [
-                    [InlineKeyboardButton("👑 إدارة الرتب والصلاحيات", callback_data="rank_system")],
-                    [InlineKeyboardButton("⭐ نظام السمعة والتقييم", callback_data="reputation_center")],
+                    [InlineKeyboardButton("⭐ السمعة والإنجازات", callback_data="reputation_center")],
                     [InlineKeyboardButton("📋 أوامر الأعضاء", callback_data="voice_commands_members")],
                 ],
             ),
@@ -3619,22 +3612,20 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 [
                     [InlineKeyboardButton("👋 الترحيب والتنظيم", callback_data="welcome_center")],
                     [InlineKeyboardButton("🎮 مركز التفاعل والفعاليات", callback_data="activities_center")],
-                    [InlineKeyboardButton("📢 مركز الإعلانات", callback_data="announcements_center")],
+                    [InlineKeyboardButton("📣 إدارة الإعلانات", callback_data="announcements_center")],
                 ],
             ),
             "tools_menu": (
-                "🧰 الأدوات والخدمات\nاختار الأداة المطلوبة:",
+                "🧰 الأدوات المساعدة\nاختار الأداة المطلوبة:",
                 [
-                    [InlineKeyboardButton("🎮 الألعاب", callback_data="games_center")],
-                    [InlineKeyboardButton("فاتني شنو؟", callback_data="recap_info")],
                     [InlineKeyboardButton("💾 النسخ الاحتياطي والاستعادة", callback_data="backup_center")],
                     [InlineKeyboardButton("📋 دليل الأوامر", callback_data="commands_help")],
                 ],
             ),
             "group_settings_menu": (
-                "⚙️ إعدادات المجموعة\nإدارة إعدادات المجموعة وأدواتها:",
+                "📋 قوانين المجموعة\nإدارة قوانين المجموعة وتعليماتها:",
                 [
-                    [InlineKeyboardButton("📋 إعدادات وأوامر المجموعة", callback_data="group_commands_help")],
+                    [InlineKeyboardButton("📋 قوانين المجموعة", callback_data="group_commands_help")],
                 ],
             ),
             "bot_owner_menu": (
@@ -3685,7 +3676,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif action == "reputation_center":
         await query.edit_message_text(
-            "⭐ نظام السمعة والتقييم\n\n"
+            "⭐ السمعة والإنجازات\n\n"
             "النظام يعمل لكل مجموعة بصورة مستقلة: نقاط السمعة، مكافأة تحدي اليوم، وأوسمة تُحسب من النشاط والسمعة والانتصارات. "
             "الأوامر: السمعة، نقاط سمعتي، إنجازاتي، إنجازات المجموعة (للإدارة)، متجر السمعة، شراء لقب ذهبي/مميز/اسطوري.\n\n"
             "✅ الحالة: متاح — استخدم الأوامر أعلاه.",
@@ -3709,7 +3700,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif action == "announcements_center":
         await query.edit_message_text(
-            "📢 مركز الإعلانات\n\n"
+            "📣 إدارة الإعلانات\n\n"
             "يجمع إنشاء الإعلانات وجدولتها وتكرارها وتعديلها وإيقافها.\n\n"
             "الجدولة النصية الحالية متاحة لمالك المجموعة بالأوامر:\n"
             "• جدولة رسالة 2h النص المراد إرساله\n"
@@ -3747,7 +3738,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "🔒 ذاكرة الملخصات مستقلة لكل مجموعة، وتُحفظ الرسائل النصية لمدة أقصاها 7 أيام.\n\n"
             "ملاحظة: لازم تكون فاتح محادثة نيكسوس بالخاص وضاغط /start حتى يگدر يرسل لك الملخص.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("⬅️ رجوع إلى الأدوات والخدمات", callback_data="tools_menu")],
+                [InlineKeyboardButton("⬅️ رجوع إلى الأدوات المساعدة", callback_data="tools_menu")],
                 [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
             ]),
         )
@@ -3786,21 +3777,21 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif action == "ai_menu":
         await query.edit_message_text(
             "🧠 مركز الذكاء الاصطناعي — نيكسوس\n\n"
-            "هنا تگدر تتعرف على ميزات نيكسوس: المحادثة والذاكرة، المحقق الذكي، "
-            "العقل الجماعي، التنبؤ بالمشاكل، المدير التنفيذي، تحليل الشخصيات، وملخص المحادثات. "
+            "هنا تگدر تتعرف على ميزات نيكسوس: المحادثة والذاكرة، التحليل الذكي للمجموعة، "
+            "ذاكرة المجموعة الذكية، التنبيه المبكر للمشاكل، المدير التنفيذي، تحليل الشخصيات، وملخص المحادثات. "
             "وتگدر أيضاً تتحكم بالتفاعل الاجتماعي وإعدادات الذكاء.\n\n"
             "اختار القسم اللي تريد:",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🕵️ المحقق الذكي", callback_data="ai_feature:investigator")],
-                [InlineKeyboardButton("🧠 العقل الجماعي", callback_data="ai_feature:collective")],
-                [InlineKeyboardButton("🔮 التنبؤ بالمشاكل", callback_data="ai_feature:prediction")],
+                [InlineKeyboardButton("التحليل الذكي للمجموعة", callback_data="ai_feature:investigator")],
+                [InlineKeyboardButton("🧠 ذاكرة المجموعة الذكية", callback_data="ai_feature:collective")],
+                [InlineKeyboardButton("🔔 التنبيه المبكر للمشاكل", callback_data="ai_feature:prediction")],
                 [InlineKeyboardButton("👑 المدير التنفيذي الذكي", callback_data="ai_feature:executive")],
-                [InlineKeyboardButton("🧩 تحليل شخصيات الأعضاء", callback_data="ai_feature:profiles")],
+                [InlineKeyboardButton("👤 تحليل أنماط الأعضاء", callback_data="ai_feature:profiles")],
                 [InlineKeyboardButton("📝 ملخص المحادثات", callback_data="ai_recap_info")],
                 [InlineKeyboardButton("⚙️ تشغيل وإيقاف الذكاء", callback_data="ai_control_info")],
                 [InlineKeyboardButton("🧠 إعدادات الذاكرة", callback_data="ai_memory_info")],
                 [InlineKeyboardButton("🗣️ التفاعل الاجتماعي", callback_data="ai_social_info")],
-                [InlineKeyboardButton("👤 التحكم بالتواصل", callback_data="ai_contact_info")],
+                [InlineKeyboardButton("💬 إعدادات التواصل", callback_data="ai_contact_info")],
                 [InlineKeyboardButton("⬅️ رجوع", callback_data="home")],
             ]),
         )
@@ -3809,15 +3800,15 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         feature = action.split(":", 1)[1]
         feature_pages = {
             "investigator": (
-                "🕵️ المحقق الذكي",
+                "التحليل الذكي للمجموعة",
                 "يحلل تسلسل الخلافات والرسائل المرتبطة بها، ويعرض الوقائع والتوقيتات للمشرفين. لا يصدر عقوبة تلقائية اعتماداً على استنتاج غير مؤكد."
             ),
             "collective": (
-                "🧠 العقل الجماعي",
+                "🧠 ذاكرة المجموعة الذكية",
                 "يجمع الذاكرة المترابطة وقرارات المجموعة وأحداثها السابقة، ويربط المحادثات الجديدة بالسياق القديم. تبقى ذاكرة كل مجموعة مستقلة تماماً حسب chat_id."
             ),
             "prediction": (
-                "🔮 التنبؤ بالمشاكل",
+                "🔔 التنبيه المبكر للمشاكل",
                 "يراقب مؤشرات النشاط غير الطبيعي والتوتر المتصاعد، وينبه المشرفين مبكراً دون اتخاذ عقوبة تلقائية."
             ),
             "executive": (
@@ -3825,7 +3816,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "يفهم طلبات المشرفين باللغة الطبيعية، ويتحقق من صلاحيات صاحب الطلب قبل تنفيذ أي إجراء إداري."
             ),
             "profiles": (
-                "🧩 تحليل شخصيات الأعضاء",
+                "👤 تحليل أنماط الأعضاء",
                 "يفهم أنماط التفاعل وأسلوب الحديث بصورة وصفية قابلة للتصحيح، دون تشخيصات أو أحكام ثابتة على الأعضاء."
             ),
         }
@@ -3871,7 +3862,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif action == "ai_contact_info":
         await query.edit_message_text(
-            "👤 التحكم بالتواصل مع نيكسوس\n\n"
+            "💬 إعدادات التواصل مع نيكسوس\n\n"
             "مالك المجموعة يگدر يحدد عضو يتجاهله نيكسوس أو يرجع يتواصل وياه.\n\n"
             "🔇 تجاهل عضو: يا نيكسوس تجاهل ويا @username\n"
             "✅ السماح بالتواصل: يا نيكسوس احچي ويا @username\n\n"
@@ -3973,7 +3964,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif action == "group_commands_help":
         await query.answer()
         await query.edit_message_text(
-            "⚙️ إعدادات المجموعة — PARADOX 404\n\n"
+            "📋 قوانين المجموعة — PARADOX 404\n\n"
             "أوامر قوانين المجموعة وإدارتها:\n\n"
             "📜 قوانين — عرض قوانين المجموعة\n"
             "✏️ تعيين القوانين — إضافة قوانين المجموعة\n"
@@ -8044,7 +8035,7 @@ def nexus_investigate(chat_id, query):
             source_counts[source] = source_counts.get(source, 0) + 1
 
     lines = [
-        "🕵️ ملف نتائج المحقق الذكي",
+        "🕵️ ملف نتائج التحليل الذكي للمجموعة",
         f"🔎 عبارة البحث: {query}",
         f"📚 النتائج المطابقة: {len(results)}",
         "🗂️ المصادر: " + "، ".join(f"{name} ({count})" for name, count in sorted(source_counts.items())),
@@ -8087,7 +8078,7 @@ def nexus_prediction(chat_id):
     }
     save_data()
     return (
-        "🔮 التنبؤ بالمشاكل والدفاع التكيفي\n\n"
+        "🔔 التنبيه المبكر للمشاكل والدفاع التكيفي\n\n"
         f"مؤشر الضغط الأمني: {score}/100\n"
         f"التقييم: {level}\n"
         f"إنذارات آخر 24 ساعة: {warns}\n"
@@ -8554,7 +8545,7 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
         return True
     if normalized.startswith("المحقق "):
         if not await is_admin(chat_id, user.id, context):
-            await message.reply_text("⛔ المحقق الذكي خاص بالإدارة.")
+            await message.reply_text("⛔ التحليل الذكي للمجموعة خاص بالإدارة.")
         else:
             await message.reply_text(nexus_investigate(chat_id, raw.split(maxsplit=1)[1]))
         return True
@@ -8564,7 +8555,7 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
         else:
             await message.reply_text(nexus_security_review(chat_id))
         return True
-    if normalized in ("التنبؤ بالمشاكل", "الدفاع التكيفي", "حاله الدفاع"):
+    if normalized in ("التنبيه المبكر للمشاكل", "التنبؤ بالمشاكل", "الدفاع التكيفي", "حاله الدفاع"):
         if not await is_admin(chat_id, user.id, context):
             await message.reply_text("⛔ هذا التقرير خاص بالإدارة.")
         else:
@@ -8610,7 +8601,7 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
         await message.reply_text(f"تم حذف {deleted} معلومة من ذاكرة المجموعة.")
         return True
 
-    if normalized in ("العقل الجماعي", "ذاكره مترابطه"):
+    if normalized in ("ذاكرة المجموعة الذكية", "العقل الجماعي", "ذاكره مترابطه"):
         facts = []
         if brain_client is not None:
             try:
@@ -8632,7 +8623,7 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
             ]
         context_items = info.get("nexus_group_context", [])
         await message.reply_text(
-            "🧠 العقل الجماعي — ذاكرة هذه المجموعة\n\n"
+            "🧠 ذاكرة المجموعة الذكية — ذاكرة هذه المجموعة\n\n"
             f"حقائق المجموعة المحفوظة: {len(facts)}\n"
             f"رسائل السياق المتاحة: {len(context_items)}\n\n"
             + ("\n".join("• " + str(x) for x in facts[-10:]) if facts else "ماكو حقائق جماعية محفوظة بعد.")

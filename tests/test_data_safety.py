@@ -214,7 +214,7 @@ class NexusOwnerNegationSafetyTests(unittest.TestCase):
 
 class NexusOwnerDeleteTargetSafetyTests(unittest.IsolatedAsyncioTestCase):
     async def test_delete_last_requires_reply_or_explicit_member_target(self):
-        chat = SimpleNamespace(id=-1001, type=bot.ChatType.SUPERGROUP)
+        chat = SimpleNamespace(id=-1001, type=bot.ChatType.SUPERGROUP, title="Test Group")
         user = SimpleNamespace(id=7, is_bot=False)
         message = SimpleNamespace(
             text="يا نيكسوس احذف آخر رسالة",
@@ -1210,15 +1210,19 @@ class GeneralBotFeaturesWhenNexusDisabledTests(unittest.IsolatedAsyncioTestCase)
         message = SimpleNamespace(
             new_chat_members=[member], reply_text=AsyncMock(),
         )
-        chat = SimpleNamespace(id=-1001, type=bot.ChatType.SUPERGROUP)
+        chat = SimpleNamespace(id=-1001, type=bot.ChatType.SUPERGROUP, title="Test Group")
         info = {"bot_paused": False, "welcome": True}
-        context = SimpleNamespace(bot=SimpleNamespace(id=999))
+        get_member_count = AsyncMock(return_value=5)
+        context = SimpleNamespace(
+            bot=SimpleNamespace(id=999, get_chat_member_count=get_member_count)
+        )
         update = SimpleNamespace(effective_message=message, effective_chat=chat)
         with (
             patch.object(bot, "chat_data", return_value=info),
             patch.object(bot, "nexus_is_enabled", return_value=False),
         ):
             await bot.welcome_new_members(update, context)
+        get_member_count.assert_awaited_once_with(chat.id)
         message.reply_text.assert_awaited_once()
         self.assertIn("New Member", message.reply_text.await_args.args[0])
 
