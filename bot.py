@@ -10244,7 +10244,7 @@ async def moderate(update, context):
     if await handle_group_text_commands(update, context):
         return
 
-    if nexus_enabled and await handle_game_text(message, chat.id, user, text, context):
+    if await handle_game_text(message, chat.id, user, text, context, allow_events=nexus_enabled):
         return
 
     song_match = SONG_PATTERN.match(text)
@@ -10704,13 +10704,15 @@ async def start_game(chat_id, message, game, starter=None):
     save_data()
 
 
-async def handle_game_text(message, chat_id, user, text, context):
+async def handle_game_text(message, chat_id, user, text, context, allow_events=True):
     info = chat_data(chat_id)
     cleanup_expired_game_states(info)
     states = active_game_states(info)
     normalized = normalize_game_text(text)
 
     if normalized in ("فعالية", "الفعاليات", "مركز الفعاليات"):
+        if not allow_events:
+            return False
         if not await is_admin(chat_id, user.id, context):
             await message.reply_text("⛔ بدء الفعاليات متاح لمالك المجموعة والمشرفين فقط.")
             return True
@@ -10919,7 +10921,7 @@ async def game_callback(update, context):
     if not message or message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
         await query.answer("الألعاب تعمل داخل المجموعة فقط.", show_alert=True)
         return
-    if not nexus_is_enabled(message.chat.id) or chat_data(message.chat.id).get("bot_paused", False):
+    if chat_data(message.chat.id).get("bot_paused", False):
         await query.answer("البوت متوقف في هذه المجموعة.", show_alert=True)
         return
 
