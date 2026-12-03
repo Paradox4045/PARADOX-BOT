@@ -4854,7 +4854,7 @@ def _search_archive_audio(query):
     search_response.raise_for_status()
     docs = search_response.json().get("response", {}).get("docs", [])
     max_bytes = 20 * 1024 * 1024
-    extension_priority = {".mp3": 0, ".ogg": 1, ".oga": 2, ".m4a": 3, ".flac": 4, ".wav": 5}
+    extension_priority = {".mp3": 0, ".m4a": 1}
 
     for item in docs:
         identifier = str(item.get("identifier") or "").strip()
@@ -5064,7 +5064,6 @@ async def search_song(message, chat_id, query):
                     f"👤 {result['artist']}" if result["artist"] else "",
                     "ملف صوتي كامل — Jamendo",
                     f"الترخيص: {result['license']}",
-                    f"صفحة المصدر: {result['source_url']}" if result["source_url"] else "",
                 ]
                 with open(temp_path, "rb") as audio_file:
                     await message.reply_audio(
@@ -5101,7 +5100,7 @@ async def search_song(message, chat_id, query):
                     audio=audio_file,
                     title=result["title"][:64],
                     performer=result["artist"][:64] if result["artist"] else None,
-                    caption="\\n".join(part for part in caption_parts if part)[:900],
+                    caption="\n".join(part for part in caption_parts if part)[:900],
                     reply_to_message_id=message.message_id,
                     read_timeout=60,
                     write_timeout=60,
