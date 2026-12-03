@@ -599,13 +599,13 @@ def backup_monitor_text(chat_id):
 
     health = "🟢 النسخ المحفوظة سليمة" if damaged_count == 0 else "⚠️ توجد نسخ تحتاج مراجعة"
     return (
-        "📊 مراقبة النسخ الاحتياطي\\n\\n"
-        f"📦 إجمالي النسخ: {len(backups)} من 20\\n"
-        f"✅ النسخ السليمة: {valid_count}\\n"
-        f"⚠️ النسخ التالفة: {damaged_count}\\n"
-        f"🕒 آخر نسخة: {latest_text}\\n"
-        f"🔄 النسخ التلقائي: {auto_state}\\n"
-        f"⏭️ الموعد القادم: {next_text}\\n\\n"
+        "📊 مراقبة النسخ الاحتياطي\n\n"
+        f"📦 إجمالي النسخ: {len(backups)} من 20\n"
+        f"✅ النسخ السليمة: {valid_count}\n"
+        f"⚠️ النسخ التالفة: {damaged_count}\n"
+        f"🕒 آخر نسخة: {latest_text}\n"
+        f"🔄 النسخ التلقائي: {auto_state}\n"
+        f"⏭️ الموعد القادم: {next_text}\n\n"
         f"{health}"
     )
 
