@@ -1367,3 +1367,30 @@ class FullBackupImportGuardTests(unittest.IsolatedAsyncioTestCase):
             await bot.import_data_backup(update, context)
         context.bot.get_file.assert_not_awaited()
         message.reply_text.assert_awaited_once()
+
+
+class GameConcurrencyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_start_game_allows_more_than_twenty_open_rounds(self):
+        now = 2_000_000
+        info = {
+            "game_states": {
+                f"existing-{index}": {"type": "text_answer", "created_at": now}
+                for index in range(20)
+            }
+        }
+        message = SimpleNamespace(
+            reply_text=AsyncMock(return_value=SimpleNamespace(message_id=999))
+        )
+        question = {"a": ["الجواب"], "correct": 0, "q": "سؤال تجريبي"}
+
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "save_data"),
+            patch.object(bot.time, "time", return_value=now),
+            patch.object(bot.time, "time_ns", return_value=123456),
+            patch.object(bot.random, "choice", return_value=question),
+        ):
+            await bot.start_game(-1001, message, "kit")
+
+        self.assertEqual(len(info["game_states"]), 21)
+        message.reply_text.assert_awaited_once()
