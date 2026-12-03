@@ -8555,7 +8555,7 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
         else:
             await message.reply_text(nexus_security_review(chat_id))
         return True
-    if normalized in ("التنبيه المبكر للمشاكل", "الدفاع التكيفي", "حاله الدفاع"):
+    if normalized in ("التنبيه المبكر للمشاكل", "التنبؤ بالمشاكل", "الدفاع التكيفي", "حاله الدفاع"):
         if not await is_admin(chat_id, user.id, context):
             await message.reply_text("⛔ هذا التقرير خاص بالإدارة.")
         else:
@@ -8601,7 +8601,7 @@ async def handle_nexus_feature_commands(message, chat_id, user, text, context):
         await message.reply_text(f"تم حذف {deleted} معلومة من ذاكرة المجموعة.")
         return True
 
-    if normalized in ("ذاكرة المجموعة الذكية", "ذاكره مترابطه"):
+    if normalized in ("ذاكرة المجموعة الذكية", "العقل الجماعي", "ذاكره مترابطه"):
         facts = []
         if brain_client is not None:
             try:
