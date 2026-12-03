@@ -830,13 +830,14 @@ def chat_data(chat_id):
     info.setdefault("reports", [])
     info.setdefault("scheduled_messages", [])
     info.setdefault("rules_text", "")
-    info.setdefault("welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت {group} ❤️")
+    info.setdefault("welcome_text", "وصل الغالي {name} 🤍\nنورت المكان، خلي وجودك حلو مثل حضورك ✨")
     # ترحيل القوالب الافتراضية القديمة فقط إلى اسم المجموعة الديناميكي؛ نحافظ على أي تخصيص آخر.
     if info.get("welcome_text") in (
         "أهلاً وسهلاً {name} 🌟\nنورت PARADOX 404!",
         "أهلاً وسهلاً {name} 🌟\nنورت المجموعة ❤️",
+        "أهلاً وسهلاً {name} 🌟\nنورت {group} ❤️",
     ):
-        info["welcome_text"] = "أهلاً وسهلاً {name} 🌟\nنورت {group} ❤️"
+        info["welcome_text"] = "وصل الغالي {name} 🤍\nنورت المكان، خلي وجودك حلو مثل حضورك ✨"
         save_data()
     info.setdefault("protection_report_enabled", False)
     info.setdefault("next_protection_report_at", 0)
@@ -3005,7 +3006,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except TelegramError:
             current_group_title = str(info.get("title") or "المجموعة")
         sample = (
-            info.get("welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت {group} ❤️")
+            info.get("welcome_text", "وصل الغالي {name} 🤍\nنورت المكان، خلي وجودك حلو مثل حضورك ✨")
             .replace("{name}", "عضو جديد")
             .replace("{username}", "@new_member")
             .replace("{group}", str(current_group_title))
@@ -7665,7 +7666,7 @@ async def welcome_new_members(update, context):
         if welcome_enabled:
             info = chat_data(chat.id)
             template = info.get(
-                "welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت {group} ❤️"
+                "welcome_text", "وصل الغالي {name} 🤍\nنورت المكان، خلي وجودك حلو مثل حضورك ✨"
             )
             try:
                 member_count = await context.bot.get_chat_member_count(chat.id)
