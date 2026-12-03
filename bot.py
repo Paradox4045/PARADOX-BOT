@@ -4888,39 +4888,6 @@ async def delete_song(update, context):
     await message.reply_text("🗑️ تم حذف الأغنية من مكتبة المجموعة.")
 
 
-def _search_itunes_catalog(query):
-    """Search Apple's public catalog for track metadata, official links and short previews."""
-    response = requests.get(
-        "https://itunes.apple.com/search",
-        params={
-            "term": query,
-            "entity": "song",
-            "media": "music",
-            "country": "IQ",
-            "limit": 8,
-        },
-        headers={"User-Agent": "PARADOX-404-NEXUS/1.0"},
-        timeout=(8, 18),
-    )
-    response.raise_for_status()
-    payload = response.json()
-    matches = []
-    for item in payload.get("results", []):
-        title = str(item.get("trackName") or "").strip()
-        artist = str(item.get("artistName") or "").strip()
-        track_url = str(item.get("trackViewUrl") or "").strip()
-        if not title or not track_url.startswith("https://"):
-            continue
-        preview_url = str(item.get("previewUrl") or "").strip()
-        matches.append({
-            "title": title[:64],
-            "artist": artist[:64],
-            "track_url": track_url,
-            "preview_url": preview_url if preview_url.startswith("https://") else "",
-        })
-    return matches
-
-
 async def search_song(message, chat_id, query):
     query = (query or "").strip()
     if not query:
@@ -4987,31 +4954,11 @@ async def search_song(message, chat_id, query):
                 await status.delete()
                 return
 
-        # Catalog fallback: send audio preview only; never post external listening links.
-        tracks = await asyncio.to_thread(_search_itunes_catalog, query)
-        first = tracks[0] if tracks else None
-        if first and first.get("preview_url"):
-            try:
-                await message.reply_audio(
-                    audio=first["preview_url"],
-                    title=first["title"],
-                    performer=first["artist"] or None,
-                    caption=(
-                        f"🎧 معاينة صوتية قصيرة: {first['title']}\n"
-                        "الأغنية الكاملة غير متاحة كملف صوتي من المصادر المسموحة حالياً."
-                    ),
-                    reply_to_message_id=message.message_id,
-                )
-                await status.delete()
-            except TelegramError:
-                logger.warning("Could not send Apple Music preview")
-                await status.edit_text(
-                    "ما حصلت ملف صوتي كامل أو معاينة قابلة للإرسال. تگدر تضيف الأغنية لمكتبة المجموعة."
-                )
-        else:
-            await status.edit_text(
-                "ما حصلت ملف صوتي متاح لهالأغنية. جرّب اسم ثاني أو أضفها لمكتبة المجموعة."
-            )
+        # Do not send short catalog previews; only complete permitted audio files are sent.
+        await status.edit_text(
+            "ما حصلت ملف صوتي كامل ومتاح لهالأغنية. ما راح أرسل معاينة قصيرة. "
+            "تگدر تضيف الملف الكامل لمكتبة المجموعة."
+        )
     except requests.RequestException:
         logger.exception("Song catalogue request failed")
         await status.edit_text("⚠️ تعذر الاتصال بمصادر البحث حالياً. جرّب بعد قليل.")
