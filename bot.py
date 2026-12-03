@@ -4940,7 +4940,7 @@ async def search_song(message, chat_id, query):
             await message.reply_audio(
                 audio=song["file_id"],
                 title=song["name"][:64],
-                caption=f"🎵 {song['name']}\\nمن مكتبة المجموعة — PARADOX 404",
+                caption=f"🎵 {song['name']}\nمن مكتبة المجموعة — PARADOX 404",
                 reply_to_message_id=message.message_id,
             )
         except TelegramError:
@@ -4977,7 +4977,7 @@ async def search_song(message, chat_id, query):
                         audio=audio_file,
                         title=result["title"][:64],
                         performer=result["artist"][:64] if result["artist"] else None,
-                        caption="\\n".join(part for part in caption_parts if part)[:900],
+                        caption="\n".join(part for part in caption_parts if part)[:900],
                         reply_to_message_id=message.message_id,
                         read_timeout=60,
                         write_timeout=60,
@@ -4998,9 +4998,9 @@ async def search_song(message, chat_id, query):
         lines = ["🎵 نتائج البحث:"]
         for index, track in enumerate(tracks[:5], start=1):
             artist_part = f" — {track['artist']}" if track["artist"] else ""
-            lines.append(f"{index}. {track['title']}{artist_part}\\n{track['track_url']}")
-        lines.append("\\nملاحظة: روابط الاستماع رسمية. المقطع الصوتي إن توفر هو معاينة قصيرة، مو الأغنية كاملة.")
-        await status.edit_text("\\n".join(lines), disable_web_page_preview=True)
+            lines.append(f"{index}. {track['title']}{artist_part}\n{track['track_url']}")
+        lines.append("\nملاحظة: روابط الاستماع رسمية. المقطع الصوتي إن توفر هو معاينة قصيرة، مو الأغنية كاملة.")
+        await status.edit_text("\n".join(lines), disable_web_page_preview=True)
 
         first = tracks[0]
         if first["preview_url"]:
@@ -5009,7 +5009,7 @@ async def search_song(message, chat_id, query):
                 title=first["title"],
                 performer=first["artist"] or None,
                 caption=(
-                    f"🎧 معاينة قصيرة للأغنية: {first['title']}\\n"
+                    f"🎧 معاينة قصيرة للأغنية: {first['title']}\n"
                     "الاستماع الكامل من الرابط الرسمي أعلاه."
                 ),
                 reply_to_message_id=message.message_id,
