@@ -214,7 +214,7 @@ class NexusOwnerNegationSafetyTests(unittest.TestCase):
 
 class NexusOwnerDeleteTargetSafetyTests(unittest.IsolatedAsyncioTestCase):
     async def test_delete_last_requires_reply_or_explicit_member_target(self):
-        chat = SimpleNamespace(id=-1001, type=bot.ChatType.SUPERGROUP)
+        chat = SimpleNamespace(id=-1001, type=bot.ChatType.SUPERGROUP, title="Test Group")
         user = SimpleNamespace(id=7, is_bot=False)
         message = SimpleNamespace(
             text="يا نيكسوس احذف آخر رسالة",
