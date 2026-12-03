@@ -9502,6 +9502,10 @@ async def moderate(update, context):
     if await handle_nexus_control(update, context):
         return
 
+    # Bulk-open commands affect only PARADOX-tracked restrictions in this group.
+    if await handle_bulk_open_restrictions(message, chat.id, user, context):
+        return
+
     # Lift bot-applied mute/restriction only; this path never unbans a member.
     if await handle_lift_restrictions(message, chat.id, user, context):
         return
