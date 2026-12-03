@@ -10535,7 +10535,6 @@ def game_leaderboard(chat_id):
     )
 
 GAME_STATE_TTL_SECONDS = 2 * 60 * 60
-MAX_ACTIVE_GAME_STATES = 20
 
 
 def active_game_states(info):
@@ -10592,11 +10591,8 @@ async def start_game(chat_id, message, game, starter=None):
     info = chat_data(chat_id)
     cleanup_expired_game_states(info)
     states = active_game_states(info)
-    if len(states) >= MAX_ACTIVE_GAME_STATES:
-        await message.reply_text(
-            "🎮 أكو عدد كبير من الألعاب المفتوحة حالياً. خلّصوا جولة أو انتظروا انتهاء الجولات القديمة."
-        )
-        return
+    # لا يوجد حد لعدد الجولات المتزامنة؛ كل جولة لها مفتاح ورسالة مستقلان.
+    # تُنظَّف الجولات المهجورة تلقائياً بواسطة GAME_STATE_TTL_SECONDS.
     # كل جولة تحصل على معرّف مستقل؛ يمكن تشغيل أكثر من نسخة من اللعبة
     # نفسها بالتوازي، وتُربط الإجابات/الأزرار برسالة الجولة المحددة.
     game_key = f"{game}:{time.time_ns()}"
@@ -10718,6 +10714,31 @@ async def start_game(chat_id, message, game, starter=None):
     save_data()
 
 
+def game_state_matches_natural_answer(state, normalized, user_id):
+    """Check whether a natural, non-reply message uniquely answers a game round."""
+    kind = state.get("type")
+    if kind == "truth_choice_text":
+        return normalized in ("صراحة", "تحدي")
+    if kind == "truth_prompt":
+        # A free-form truth/dare response is considered only as a fallback
+        # after no exact answer to another open game has matched.
+        return False
+    answer = normalize_message(state.get("answer", ""))
+    guess = normalized
+    if kind == "detective":
+        guess = re.sub(r"^(?:اتهام|اتهم)\s+", "", guess).strip()
+    if kind == "fakkik":
+        guess = re.sub(r"\s+", "", guess)
+        answer = re.sub(r"\s+", "", answer)
+    if kind == "number":
+        return guess.isdigit() and guess == answer
+    if kind in ("text_answer", "fakkik", "word", "who"):
+        return guess == answer
+    if kind == "detective":
+        return guess == answer or guess in ("الحارس", "الحارس هو السارق")
+    return False
+
+
 async def handle_game_text(message, chat_id, user, text, context, allow_events=True):
     info = chat_data(chat_id)
     cleanup_expired_game_states(info)
@@ -10825,9 +10846,23 @@ async def handle_game_text(message, chat_id, user, text, context, allow_events=T
     elif len(text_games) == 1:
         selected_key = next(iter(text_games))
     else:
-        # إذا كانت أكثر من جولة نصية فعّالة ولم يرد العضو على رسالة لعبة،
-        # نتجاهل الرسالة بهدوء ولا نرسل تنبيهًا؛ تبقى المحادثة طبيعية.
-        return False
+        # بالرسائل الطبيعية نطابق الإجابة مع كل الجولات المفتوحة،
+        # ونختار الجولة الوحيدة التي تطابقها الإجابة دون طلب reply.
+        matching_keys = [
+            key for key, candidate in text_games.items()
+            if game_state_matches_natural_answer(candidate, normalized, user.id)
+        ]
+        if not matching_keys:
+            freeform_keys = [
+                key for key, candidate in text_games.items()
+                if candidate.get("type") == "truth_prompt"
+                and int(candidate.get("player", 0)) == int(user.id)
+            ]
+            matching_keys = freeform_keys
+        if len(matching_keys) != 1:
+            # إذا ماكو تطابق أو أكثر من لعبة تقبل نفس الجواب، ما نخمن الجولة.
+            return False
+        selected_key = matching_keys[0]
 
     state = text_games[selected_key]
     kind = state.get("type")

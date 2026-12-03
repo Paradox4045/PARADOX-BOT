@@ -849,8 +849,8 @@ class DataSafetyTests(unittest.TestCase):
         self.assertIn("fresh", info["game_states"])
         self.assertEqual(info["game_states"]["legacy"]["created_at"], now)
 
-    def test_game_state_limit_is_finite(self):
-        self.assertEqual(bot.MAX_ACTIVE_GAME_STATES, 20)
+    def test_game_states_have_no_fixed_count_limit(self):
+        self.assertFalse(hasattr(bot, "MAX_ACTIVE_GAME_STATES"))
 
     def test_pending_delete_queue_expires_old_items_and_recovers_stuck_items(self):
         now = 2_000_000
@@ -1367,3 +1367,56 @@ class FullBackupImportGuardTests(unittest.IsolatedAsyncioTestCase):
             await bot.import_data_backup(update, context)
         context.bot.get_file.assert_not_awaited()
         message.reply_text.assert_awaited_once()
+
+
+class GameConcurrencyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_start_game_allows_more_than_twenty_open_rounds(self):
+        now = 2_000_000
+        info = {
+            "game_states": {
+                f"existing-{index}": {"type": "text_answer", "created_at": now}
+                for index in range(20)
+            }
+        }
+        message = SimpleNamespace(
+            reply_text=AsyncMock(return_value=SimpleNamespace(message_id=999))
+        )
+        question = {"a": ["الجواب"], "correct": 0, "q": "سؤال تجريبي"}
+
+        with (
+            patch.object(bot, "chat_data", return_value=info),
+            patch.object(bot, "save_data"),
+            patch.object(bot.time, "time", return_value=now),
+            patch.object(bot.time, "time_ns", return_value=123456),
+            patch.object(bot.random, "choice", return_value=question),
+        ):
+            await bot.start_game(-1001, message, "kit")
+
+        self.assertEqual(len(info["game_states"]), 21)
+        message.reply_text.assert_awaited_once()
+
+    def test_natural_answer_matches_one_of_multiple_open_games_without_reply(self):
+        states = {
+            "kit-1": {"type": "text_answer", "answer": "قمر"},
+            "riddle-1": {"type": "text_answer", "answer": "شمس"},
+        }
+        matches = [
+            key for key, state in states.items()
+            if bot.game_state_matches_natural_answer(state, "شمس", 42)
+        ]
+        self.assertEqual(matches, ["riddle-1"])
+
+    def test_natural_answer_does_not_guess_when_multiple_games_accept_same_answer(self):
+        states = {
+            "kit-1": {"type": "text_answer", "answer": "قمر"},
+            "riddle-1": {"type": "text_answer", "answer": "قمر"},
+        }
+        matches = [
+            key for key, state in states.items()
+            if bot.game_state_matches_natural_answer(state, "قمر", 42)
+        ]
+        self.assertEqual(len(matches), 2)
+
+    def test_fakkik_natural_answer_ignores_spaces(self):
+        state = {"type": "fakkik", "answer": "بيت"}
+        self.assertTrue(bot.game_state_matches_natural_answer(state, "ب ي ت", 42))
