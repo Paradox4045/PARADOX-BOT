@@ -1212,13 +1212,17 @@ class GeneralBotFeaturesWhenNexusDisabledTests(unittest.IsolatedAsyncioTestCase)
         )
         chat = SimpleNamespace(id=-1001, type=bot.ChatType.SUPERGROUP)
         info = {"bot_paused": False, "welcome": True}
-        context = SimpleNamespace(bot=SimpleNamespace(id=999))
+        get_member_count = AsyncMock(return_value=5)
+        context = SimpleNamespace(
+            bot=SimpleNamespace(id=999, get_chat_member_count=get_member_count)
+        )
         update = SimpleNamespace(effective_message=message, effective_chat=chat)
         with (
             patch.object(bot, "chat_data", return_value=info),
             patch.object(bot, "nexus_is_enabled", return_value=False),
         ):
             await bot.welcome_new_members(update, context)
+        get_member_count.assert_awaited_once_with(chat.id)
         message.reply_text.assert_awaited_once()
         self.assertIn("New Member", message.reply_text.await_args.args[0])
 
