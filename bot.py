@@ -830,10 +830,13 @@ def chat_data(chat_id):
     info.setdefault("reports", [])
     info.setdefault("scheduled_messages", [])
     info.setdefault("rules_text", "")
-    info.setdefault("welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت المجموعة ❤️")
-    # ترحيل نص الترحيب الافتراضي القديم فقط؛ لا نلمس أي رسالة خصصها مالك المجموعة.
-    if info.get("welcome_text") == "أهلاً وسهلاً {name} 🌟\nنورت PARADOX 404!":
-        info["welcome_text"] = "أهلاً وسهلاً {name} 🌟\nنورت المجموعة ❤️"
+    info.setdefault("welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت {group} ❤️")
+    # ترحيل القوالب الافتراضية القديمة فقط إلى اسم المجموعة الديناميكي؛ نحافظ على أي تخصيص آخر.
+    if info.get("welcome_text") in (
+        "أهلاً وسهلاً {name} 🌟\nنورت PARADOX 404!",
+        "أهلاً وسهلاً {name} 🌟\nنورت المجموعة ❤️",
+    ):
+        info["welcome_text"] = "أهلاً وسهلاً {name} 🌟\nنورت {group} ❤️"
         save_data()
     info.setdefault("protection_report_enabled", False)
     info.setdefault("next_protection_report_at", 0)
@@ -2997,11 +3000,15 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             member_count = await context.bot.get_chat_member_count(chat_id)
         except TelegramError:
             member_count = "غير متاح"
+        try:
+            current_group_title = (await context.bot.get_chat(chat_id)).title or "المجموعة"
+        except TelegramError:
+            current_group_title = str(info.get("title") or "المجموعة")
         sample = (
-            info.get("welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت المجموعة ❤️")
+            info.get("welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت {group} ❤️")
             .replace("{name}", "عضو جديد")
             .replace("{username}", "@new_member")
-            .replace("{group}", str(info.get("title") or chat_id))
+            .replace("{group}", str(current_group_title))
             .replace("{members}", str(member_count))
             .replace("{id}", "123456789")
         )
@@ -7649,7 +7656,7 @@ async def welcome_new_members(update, context):
         if welcome_enabled:
             info = chat_data(chat.id)
             template = info.get(
-                "welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت المجموعة ❤️"
+                "welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت {group} ❤️"
             )
             try:
                 member_count = await context.bot.get_chat_member_count(chat.id)
