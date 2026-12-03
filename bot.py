@@ -2908,13 +2908,12 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         rows = [
             [InlineKeyboardButton("🛡️ إعدادات الحماية الحالية", callback_data=f"ap:{chat_id}")],
         ]
-        if await has_permission(chat_id, user.id, "logs", context):
-            rows.append([InlineKeyboardButton("📜 سجل الإدارة والأحداث والأحداث", callback_data=f"al:{chat_id}")])
+
         rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")])
         await query.answer()
         await query.edit_message_text(
             "🧭 مركز الأمان\n\n"
-            "يجمع أدوات الحماية وسجل الأحداث في مكان واحد.\n\n"
+            "يجمع أدوات الحماية وإعداداتها في مكان واحد.\n\n"
             "المكونات المجدولة للتطوير:\n"
             "• مركز العمليات الذكي\n"
             "• الدفاع التكيفي\n"
@@ -3157,8 +3156,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("📊 الملخص العام الحالي", callback_data=f"sx:{chat_id}:overview")],
             [InlineKeyboardButton("💬 الرسائل والتفاعل", callback_data=f"sx:{chat_id}:activity")],
         ]
-        if await has_permission(chat_id, user.id, "logs", context):
-            rows.append([InlineKeyboardButton("📜 سجل الإدارة والأحداث", callback_data=f"sx:{chat_id}:logs")])
+
         rows.append([InlineKeyboardButton("🧾 إعدادات التقارير اليومية", callback_data=f"report_center:{chat_id}")])
         rows.append([InlineKeyboardButton("⬅️ رجوع للإحصائيات", callback_data=f"sg:{chat_id}")])
         await query.answer()
