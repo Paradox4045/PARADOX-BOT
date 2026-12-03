@@ -7815,7 +7815,7 @@ def render_punishment_history(chat_id):
     return "\n".join(lines)
 
 
-def nexus_undo_last_action(message, chat_id, user, context):
+async def nexus_undo_last_action(message, chat_id, user, context):
     info = nexus_feature_defaults(chat_data(chat_id))
     raw_undo_stack = info.setdefault("nexus_undo_stack", [])
     undo_stack = [item for item in raw_undo_stack if isinstance(item, dict)]
