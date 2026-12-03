@@ -4987,36 +4987,31 @@ async def search_song(message, chat_id, query):
                 await status.delete()
                 return
 
-        # Commercial catalog fallback: official listening links and short previews.
+        # Catalog fallback: send audio preview only; never post external listening links.
         tracks = await asyncio.to_thread(_search_itunes_catalog, query)
-        if not tracks:
-            await status.edit_text(
-                "ما لكيت نتيجة مطابقة. جرّب اسم الأغنية ويا اسم المغني، أو أضفها لمكتبة المجموعة."
-            )
-            return
-
-        lines = ["🎵 نتائج البحث:"]
-        for index, track in enumerate(tracks[:5], start=1):
-            artist_part = f" — {track['artist']}" if track["artist"] else ""
-            lines.append(f"{index}. {track['title']}{artist_part}\n{track['track_url']}")
-        lines.append("\nملاحظة: روابط الاستماع رسمية. المقطع الصوتي إن توفر هو معاينة قصيرة، مو الأغنية كاملة.")
-        await status.edit_text("\n".join(lines), disable_web_page_preview=True)
-
-        first = tracks[0]
-        if first["preview_url"]:
+        first = tracks[0] if tracks else None
+        if first and first.get("preview_url"):
             try:
                 await message.reply_audio(
                     audio=first["preview_url"],
                     title=first["title"],
                     performer=first["artist"] or None,
                     caption=(
-                        f"🎧 معاينة قصيرة للأغنية: {first['title']}\n"
-                        "الاستماع الكامل من الرابط الرسمي أعلاه."
+                        f"🎧 معاينة صوتية قصيرة: {first['title']}\n"
+                        "الأغنية الكاملة غير متاحة كملف صوتي من المصادر المسموحة حالياً."
                     ),
                     reply_to_message_id=message.message_id,
                 )
+                await status.delete()
             except TelegramError:
-                logger.warning("Could not send Apple Music preview; official links remain available")
+                logger.warning("Could not send Apple Music preview")
+                await status.edit_text(
+                    "ما حصلت ملف صوتي كامل أو معاينة قابلة للإرسال. تگدر تضيف الأغنية لمكتبة المجموعة."
+                )
+        else:
+            await status.edit_text(
+                "ما حصلت ملف صوتي متاح لهالأغنية. جرّب اسم ثاني أو أضفها لمكتبة المجموعة."
+            )
     except requests.RequestException:
         logger.exception("Song catalogue request failed")
         await status.edit_text("⚠️ تعذر الاتصال بمصادر البحث حالياً. جرّب بعد قليل.")
