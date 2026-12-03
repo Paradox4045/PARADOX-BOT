@@ -5010,7 +5010,7 @@ async def search_song(message, chat_id, query):
                     title=first["title"],
                     performer=first["artist"] or None,
                     caption=(
-                        f"🎧 معاينة قصيرة للأغنية: {first['title']}\\n"
+                        f"🎧 معاينة قصيرة للأغنية: {first['title']}\n"
                         "الاستماع الكامل من الرابط الرسمي أعلاه."
                     ),
                     reply_to_message_id=message.message_id,
