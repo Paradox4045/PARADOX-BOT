@@ -831,12 +831,22 @@ def chat_data(chat_id):
     info.setdefault("scheduled_messages", [])
     info.setdefault("rules_text", "")
     info.setdefault("welcome_text", "وصل الغالي {name} 🤍\nنورت المكان، خلي وجودك حلو مثل حضورك ✨")
-    # ترحيل القوالب الافتراضية القديمة فقط إلى اسم المجموعة الديناميكي؛ نحافظ على أي تخصيص آخر.
-    if info.get("welcome_text") in (
-        "أهلاً وسهلاً {name} 🌟\nنورت PARADOX 404!",
-        "أهلاً وسهلاً {name} 🌟\nنورت المجموعة ❤️",
-        "أهلاً وسهلاً {name} 🌟\nنورت {group} ❤️",
-        "🌟 أهلاً وسهلاً بيك {name}!\n\nنورت {group} بوجودك ❤️\n\nنتمنى تقضي ويانه أحلى الأوقات، وتكون واحد من عائلتنا الحلوة 🤍\n\n📌 شاركنا سوالفك، تعرّف على الأعضاء، وخلي بصمتك بيناتنا.\n\nوجودك يسعدنا، وأهلاً بيك من جديد! 🫶",
+    # ترحيل القوالب الافتراضية القديمة فقط؛ نطبع المسافات والأسطر حتى لا تبقى نسخة قديمة بسبب اختلاف التنسيق.
+    legacy_welcome = str(info.get("welcome_text", ""))
+    normalized_welcome = re.sub(r"\s+", " ", legacy_welcome).strip()
+    legacy_long_welcome = (
+        "🌟 أهلاً وسهلاً بيك {name}!" in normalized_welcome
+        and "نورت {group} بوجودك ❤️" in normalized_welcome
+        and "نتمنى تقضي ويانه أحلى الأوقات" in normalized_welcome
+        and "وجودك يسعدنا، وأهلاً بيك من جديد!" in normalized_welcome
+    )
+    if (
+        legacy_welcome in (
+            "أهلاً وسهلاً {name} 🌟\nنورت PARADOX 404!",
+            "أهلاً وسهلاً {name} 🌟\nنورت المجموعة ❤️",
+            "أهلاً وسهلاً {name} 🌟\nنورت {group} ❤️",
+        )
+        or legacy_long_welcome
     ):
         info["welcome_text"] = "وصل الغالي {name} 🤍\nنورت المكان، خلي وجودك حلو مثل حضورك ✨"
         save_data()
