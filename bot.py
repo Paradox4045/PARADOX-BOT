@@ -2739,7 +2739,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")],
         ])
         await query.answer()
-        await query.edit_message_text("\\n".join(shield_lines), reply_markup=shield_keyboard)
+        await query.edit_message_text("\n".join(shield_lines), reply_markup=shield_keyboard)
         return
 
     if action.startswith("sec:"):
