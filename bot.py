@@ -9384,9 +9384,9 @@ async def handle_lift_restrictions(message, chat_id, actor, context):
     """Lift a tracked mute, restriction, or both by reply or Telegram user ID; never unban."""
     raw = (message.text or "").strip()
     normalized = " ".join(normalize_game_text(raw).replace("_", " ").split())
-    normalized = re.sub(r"^(?:يا\\s+)?(?:نيكسوس|نكسوس)\\s+", "", normalized)
+    normalized = re.sub(r"^(?:يا\s+)?(?:نيكسوس|نكسوس)\s+", "", normalized)
     match = re.fullmatch(
-        r"/?رفع\\s+(القيود|الكتم|التقييد)(?:\\s+(?:(?:بالآيدي|بالايدي|id)\\s*)?(\\d{5,20}))?",
+        r"/?رفع\s+(القيود|الكتم|التقييد)(?:\s+(?:(?:بالآيدي|بالايدي|id)\s*)?(\d{5,20}))?",
         normalized,
         flags=re.IGNORECASE,
     )
