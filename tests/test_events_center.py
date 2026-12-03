@@ -35,7 +35,7 @@ class EventsCenterTests(unittest.IsolatedAsyncioTestCase):
             for row in bot.events_keyboard().inline_keyboard
             for button in row
         ]
-        self.assertEqual(callbacks, ["event:daily", "event:games", "event:truth"])
+        self.assertEqual(callbacks, ["event:daily", "event:games"])
 
     async def test_events_menu_requires_group_admin(self):
         message = FakeMessage()
@@ -46,6 +46,40 @@ class EventsCenterTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(handled)
         self.assertIn("المشرفين", message.replies[0][0])
         self.assertIsNone(message.replies[0][1])
+
+    async def test_truth_game_starts_with_text_instructions_and_no_keyboard(self):
+        info = {"game_state": {}, "game_scores": {}, "nexus_challenges": {}}
+        message = FakeMessage()
+        user = SimpleNamespace(id=77, full_name="Tester")
+        with patch.object(bot, "chat_data", return_value=info), patch.object(
+            bot, "active_game_states", return_value={}
+        ), patch.object(bot, "cleanup_expired_game_states"), patch.object(
+            bot, "save_data"
+        ):
+            await bot.start_game(-100123, message, "truth", user)
+        self.assertIn("صراحة أو تحدي", message.replies[0][0])
+        self.assertIsNone(message.replies[0][1])
+        self.assertEqual(len(info["game_state"]), 1)
+
+    async def test_truth_choice_is_text_and_creates_text_prompt(self):
+        info = {"game_state": {}, "game_scores": {}, "nexus_challenges": {}}
+        states = {"truth:1": {"type": "truth_choice_text", "message_id": 1}}
+        message = FakeMessage()
+        message.reply_to_message = SimpleNamespace(message_id=1)
+        user = SimpleNamespace(id=77, first_name="Tester")
+        with patch.object(bot, "chat_data", return_value=info), patch.object(
+            bot, "active_game_states", return_value=states
+        ), patch.object(bot, "cleanup_expired_game_states"), patch.object(
+            bot, "random"
+        ) as random_mock, patch.object(bot, "save_data"):
+            random_mock.choice.return_value = "سؤال صراحة تجريبي"
+            handled = await bot.handle_game_text(
+                message, -100123, user, "صراحة", SimpleNamespace()
+            )
+        self.assertTrue(handled)
+        self.assertIn("💬 صراحة:", message.replies[0][0])
+        self.assertEqual(states["truth:1"]["type"], "truth_prompt")
+        self.assertEqual(states["truth:1"]["player"], 77)
 
     async def test_daily_event_callback_requires_group_admin(self):
         query = FakeQuery("event:daily", user_id=44)
