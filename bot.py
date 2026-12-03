@@ -2519,7 +2519,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer()
         await query.edit_message_text(
             "🎮 الألعاب 👑 — PARADOX 404\n\n"
-            "اختار لعبتك! الألعاب التسع مرتبة بالأرقام من 1 إلى 9:\n\n"
+            "اختار لعبتك! الألعاب النصية والتفاعلية متاحة من الأزرار أو الأوامر:\n\n"
             "1. 🎯 كت — اكتب: كت\n"
             "2. ❓ حزورة — اكتب: حزورة\n"
             "3. 🧩 لغز — اكتب: لغز\n"
@@ -2528,9 +2528,9 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "6. 🔤 تحدي الكلمات\n"
             "7. 🔢 خمن الرقم\n"
             "8. 🧠 أسئلة الذكاء والثقافة\n"
-            "9. 🎲 حجر النرد\n\n"
-            "الألعاب الخمسة الأولى تبدأ بأوامرها داخل المجموعة. "
-            "أما الألعاب الأربع الأخيرة فتبدأ من الأزرار الموجودة بالأسفل.\n\n"
+            "9. 🎲 حجر النرد\n"
+            "10. 💬 صراحة أو تحدي — اكتب: صراحة وتحدي\n\n"
+            "الألعاب النصية تبدأ بأوامرها داخل المجموعة، والألعاب التفاعلية من الأزرار.\n\n"
             "افتح المجموعة واكتب «الألعاب» حتى تظهر لك أدوات اللعب. "
             "النقاط والمتصدرون مستقلون لكل مجموعة.",
             reply_markup=private_games_keyboard(),
@@ -10479,7 +10479,8 @@ def games_keyboard():
          InlineKeyboardButton("❓ حزورة", callback_data="game:riddle")],
         [InlineKeyboardButton("🧩 لغز", callback_data="game:puzzle"),
          InlineKeyboardButton("➗ رياضيات", callback_data="game:math")],
-        [InlineKeyboardButton("🔀 فكك", callback_data="game:fakkik")],
+        [InlineKeyboardButton("🔀 فكك", callback_data="game:fakkik"),
+         InlineKeyboardButton("💬 صراحة أو تحدي", callback_data="game:truth")],
         [InlineKeyboardButton("🏆 المتصدرون", callback_data="game:leaders"),
          InlineKeyboardButton("⭐ نقاطي", callback_data="game:points")],
     ])
@@ -10730,6 +10731,7 @@ async def handle_game_text(message, chat_id, user, text, context):
     game_commands = {
         "كت": "kit", "حزورة": "riddle", "لغز": "puzzle",
         "خمن": "number", "رياضيات": "math", "فكك": "fakkik",
+        "صراحة وتحدي": "truth", "صراحة او تحدي": "truth", "صراحة تحدي": "truth",
     }
     if normalized in game_commands:
         await start_game(chat_id, message, game_commands[normalized], user)

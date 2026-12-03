@@ -82,6 +82,33 @@ class EventsCenterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(states["truth:1"]["type"], "truth_prompt")
         self.assertEqual(states["truth:1"]["player"], 77)
 
+
+    def test_games_menu_exposes_truth_dare_once(self):
+        callbacks = [
+            button.callback_data
+            for row in bot.games_keyboard().inline_keyboard
+            for button in row
+        ]
+        self.assertEqual(callbacks.count("game:truth"), 1)
+
+    async def test_truth_dare_command_starts_text_game(self):
+        info = {"game_state": {}, "game_scores": {}, "nexus_challenges": {}}
+        message = FakeMessage()
+        user = SimpleNamespace(id=77, full_name="Tester")
+        states = {}
+        with patch.object(bot, "chat_data", return_value=info), patch.object(
+            bot, "active_game_states", return_value=states
+        ), patch.object(bot, "cleanup_expired_game_states"), patch.object(
+            bot, "save_data"
+        ):
+            handled = await bot.handle_game_text(
+                message, -100123, user, "صراحة وتحدي", SimpleNamespace()
+            )
+        self.assertTrue(handled)
+        self.assertIn("صراحة أو تحدي", message.replies[0][0])
+        self.assertIsNone(message.replies[0][1])
+        self.assertEqual(len(states), 1)
+
     async def test_daily_event_callback_requires_group_admin(self):
         query = FakeQuery("event:daily", user_id=44)
         with patch.object(bot, "nexus_is_enabled", return_value=True), patch.object(
