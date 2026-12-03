@@ -4829,14 +4829,14 @@ def _archive_license_allowed(license_url):
     """Allow only licenses that explicitly permit redistribution; exclude NC and ND."""
     value = str(license_url or "").strip().lower()
     return bool(re.fullmatch(
-        r"https?://creativecommons\\.org/(?:licenses/(?:by|by-sa)/(?:2\\.0|2\\.5|3\\.0|4\\.0)|publicdomain/(?:zero|mark)/1\\.0)/?",
+        "https?://creativecommons[.]org/(?:licenses/(?:by|by-sa)/(?:2[.]0|2[.]5|3[.]0|4[.]0)|publicdomain/(?:zero|mark)/1[.]0)/?",
         value,
     ))
 
 
 def _search_archive_audio(query):
     """Find and download a complete Internet Archive audio file with a redistribution-safe license."""
-    safe_query = re.sub(r"[\\\\\"]+", " ", str(query or "")).strip()
+    safe_query = str(query or "").replace('"', " ").replace(chr(92), " ").strip()
     if not safe_query:
         return None
 
@@ -4878,7 +4878,7 @@ def _search_archive_audio(query):
             for file_info in item_data.get("files", []):
                 filename = str(file_info.get("name") or "")
                 suffix = Path(filename).suffix.lower()
-                if suffix not in extension_priority or "/" in filename or "\\\\" in filename:
+                if suffix not in extension_priority or "/" in filename or chr(92) in filename:
                     continue
                 if file_info.get("private") is True:
                     continue
