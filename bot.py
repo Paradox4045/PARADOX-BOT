@@ -7781,7 +7781,7 @@ def is_reversible_sanction_action(action):
     )
 
 
-async def render_punishment_history(chat_id):
+def render_punishment_history(chat_id):
     """Render this group's recorded sanctions and their undo state."""
     info = nexus_feature_defaults(chat_data(chat_id))
     undo_stack = info.get("nexus_undo_stack", [])
