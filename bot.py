@@ -5004,16 +5004,19 @@ async def search_song(message, chat_id, query):
 
         first = tracks[0]
         if first["preview_url"]:
-            await message.reply_audio(
-                audio=first["preview_url"],
-                title=first["title"],
-                performer=first["artist"] or None,
-                caption=(
-                    f"🎧 معاينة قصيرة للأغنية: {first['title']}\n"
-                    "الاستماع الكامل من الرابط الرسمي أعلاه."
-                ),
-                reply_to_message_id=message.message_id,
-            )
+            try:
+                await message.reply_audio(
+                    audio=first["preview_url"],
+                    title=first["title"],
+                    performer=first["artist"] or None,
+                    caption=(
+                        f"🎧 معاينة قصيرة للأغنية: {first['title']}\\n"
+                        "الاستماع الكامل من الرابط الرسمي أعلاه."
+                    ),
+                    reply_to_message_id=message.message_id,
+                )
+            except TelegramError:
+                logger.warning("Could not send Apple Music preview; official links remain available")
     except requests.RequestException:
         logger.exception("Song catalogue request failed")
         await status.edit_text("⚠️ تعذر الاتصال بمصادر البحث حالياً. جرّب بعد قليل.")
