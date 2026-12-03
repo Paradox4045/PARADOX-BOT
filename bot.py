@@ -10535,7 +10535,6 @@ def game_leaderboard(chat_id):
     )
 
 GAME_STATE_TTL_SECONDS = 2 * 60 * 60
-MAX_ACTIVE_GAME_STATES = 20
 
 
 def active_game_states(info):
@@ -10592,11 +10591,8 @@ async def start_game(chat_id, message, game, starter=None):
     info = chat_data(chat_id)
     cleanup_expired_game_states(info)
     states = active_game_states(info)
-    if len(states) >= MAX_ACTIVE_GAME_STATES:
-        await message.reply_text(
-            "🎮 أكو عدد كبير من الألعاب المفتوحة حالياً. خلّصوا جولة أو انتظروا انتهاء الجولات القديمة."
-        )
-        return
+    # لا يوجد حد لعدد الجولات المتزامنة؛ كل جولة لها مفتاح ورسالة مستقلان.
+    # تُنظَّف الجولات المهجورة تلقائياً بواسطة GAME_STATE_TTL_SECONDS.
     # كل جولة تحصل على معرّف مستقل؛ يمكن تشغيل أكثر من نسخة من اللعبة
     # نفسها بالتوازي، وتُربط الإجابات/الأزرار برسالة الجولة المحددة.
     game_key = f"{game}:{time.time_ns()}"
