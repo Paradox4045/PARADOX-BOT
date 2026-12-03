@@ -832,8 +832,8 @@ def chat_data(chat_id):
     info.setdefault("rules_text", "")
     info.setdefault("welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت المجموعة ❤️")
     # ترحيل نص الترحيب الافتراضي القديم فقط؛ لا نلمس أي رسالة خصصها مالك المجموعة.
-    if info.get("welcome_text") == "أهلاً وسهلاً {name} 🌟\\nنورت PARADOX 404!":
-        info["welcome_text"] = "أهلاً وسهلاً {name} 🌟\\nنورت المجموعة ❤️"
+    if info.get("welcome_text") == "أهلاً وسهلاً {name} 🌟\nنورت PARADOX 404!":
+        info["welcome_text"] = "أهلاً وسهلاً {name} 🌟\nنورت المجموعة ❤️"
         save_data()
     info.setdefault("protection_report_enabled", False)
     info.setdefault("next_protection_report_at", 0)
