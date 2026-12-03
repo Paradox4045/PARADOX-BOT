@@ -10714,6 +10714,30 @@ async def start_game(chat_id, message, game, starter=None):
     save_data()
 
 
+def game_state_matches_natural_answer(state, normalized, user_id):
+    """Check whether a natural, non-reply message uniquely answers a game round."""
+    kind = state.get("type")
+    if kind == "truth_choice_text":
+        return normalized in ("صراحة", "تحدي")
+    if kind == "truth_prompt":
+        # A truth/dare completion is free-form, so only its selected player qualifies.
+        return int(state.get("player", 0)) == int(user_id)
+    answer = normalize_message(state.get("answer", ""))
+    guess = normalized
+    if kind == "detective":
+        guess = re.sub(r"^(?:اتهام|اتهم)\\s+", "", guess).strip()
+    if kind == "fakkik":
+        guess = re.sub(r"\\s+", "", guess)
+        answer = re.sub(r"\\s+", "", answer)
+    if kind == "number":
+        return guess.isdigit() and guess == answer
+    if kind in ("text_answer", "fakkik", "word", "who"):
+        return guess == answer
+    if kind == "detective":
+        return guess == answer or guess in ("الحارس", "الحارس هو السارق")
+    return False
+
+
 async def handle_game_text(message, chat_id, user, text, context, allow_events=True):
     info = chat_data(chat_id)
     cleanup_expired_game_states(info)
@@ -10821,9 +10845,16 @@ async def handle_game_text(message, chat_id, user, text, context, allow_events=T
     elif len(text_games) == 1:
         selected_key = next(iter(text_games))
     else:
-        # إذا كانت أكثر من جولة نصية فعّالة ولم يرد العضو على رسالة لعبة،
-        # نتجاهل الرسالة بهدوء ولا نرسل تنبيهًا؛ تبقى المحادثة طبيعية.
-        return False
+        # بالرسائل الطبيعية نطابق الإجابة مع كل الجولات المفتوحة،
+        # ونختار الجولة الوحيدة التي تطابقها الإجابة دون طلب reply.
+        matching_keys = [
+            key for key, candidate in text_games.items()
+            if game_state_matches_natural_answer(candidate, normalized, user.id)
+        ]
+        if len(matching_keys) != 1:
+            # إذا ماكو تطابق أو أكثر من لعبة تقبل نفس الجواب، ما نخمن الجولة.
+            return False
+        selected_key = matching_keys[0]
 
     state = text_games[selected_key]
     kind = state.get("type")
