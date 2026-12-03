@@ -109,6 +109,60 @@ class EventsCenterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(message.replies[0][1])
         self.assertEqual(len(states), 1)
 
+    async def test_moderate_routes_games_when_nexus_is_disabled(self):
+        message = FakeMessage()
+        message.text = "صراحة وتحدي"
+        message.caption = None
+        user = SimpleNamespace(id=77, is_bot=False)
+        message.chat.title = "Test group"
+        update = SimpleNamespace(
+            effective_message=message,
+            effective_chat=message.chat,
+            effective_user=user,
+        )
+        context = SimpleNamespace()
+        info = {"title": ""}
+        with patch.object(bot, "handle_nexus_forget_command", new=AsyncMock(return_value=False)), \
+             patch.object(bot, "handle_bot_pause_control", new=AsyncMock(return_value=False)), \
+             patch.object(bot, "handle_nexus_control", new=AsyncMock(return_value=False)), \
+             patch.object(bot, "handle_bulk_open_restrictions", new=AsyncMock(return_value=False)), \
+             patch.object(bot, "handle_lift_restrictions", new=AsyncMock(return_value=False)), \
+             patch.object(bot, "nexus_is_enabled", return_value=False), \
+             patch.object(bot, "chat_data", return_value=info), \
+             patch.object(bot, "count_activity", new=AsyncMock()), \
+             patch.object(bot, "handle_group_text_commands", new=AsyncMock(return_value=False)), \
+             patch.object(bot, "handle_game_text", new=AsyncMock(return_value=True)) as game_handler:
+            await bot.moderate(update, context)
+
+        game_handler.assert_awaited_once_with(
+            message, message.chat.id, user, "صراحة وتحدي", context,
+            allow_events=False,
+        )
+
+    async def test_truth_button_starts_when_nexus_is_disabled(self):
+        query = FakeQuery("game:truth", user_id=77)
+        info = {"game_state": {}, "game_scores": {}, "nexus_challenges": {}}
+        with patch.object(bot, "nexus_is_enabled", return_value=False), \
+             patch.object(bot, "chat_data", return_value=info), \
+             patch.object(bot, "start_game", new=AsyncMock()) as starter:
+            await bot.game_callback(
+                SimpleNamespace(callback_query=query), SimpleNamespace()
+            )
+
+        starter.assert_awaited_once_with(
+            query.message.chat.id, query.message, "truth", query.from_user
+        )
+
+    async def test_events_center_stays_disabled_with_nexus(self):
+        info = {"game_state": {}, "game_scores": {}, "nexus_challenges": {}}
+        message = FakeMessage()
+        handled = await bot.handle_game_text(
+            message, -100123, SimpleNamespace(id=77), "فعالية",
+            SimpleNamespace(), allow_events=False,
+        )
+        self.assertFalse(handled)
+        self.assertFalse(message.replies)
+
     async def test_daily_event_callback_requires_group_admin(self):
         query = FakeQuery("event:daily", user_id=44)
         with patch.object(bot, "nexus_is_enabled", return_value=True), patch.object(
