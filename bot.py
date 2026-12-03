@@ -1720,6 +1720,7 @@ def management_keyboard(chat_id, include_logs=True):
     ]
     if include_logs:
         rows.append([InlineKeyboardButton("📋 سجل الإدارة", callback_data=f"al:{chat_id}")])
+        rows.append([InlineKeyboardButton("📜 سجل العقوبات والتراجع", callback_data=f"ph:{chat_id}")])
     rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
     return InlineKeyboardMarkup(rows)
 
@@ -3222,6 +3223,45 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         await query.answer()
         await query.edit_message_text(render_admin_logs(chat_id), reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")]]))
+        return
+
+    if action.startswith("ph:"):
+        try:
+            chat_id = int(action.split(":", 1)[1])
+        except ValueError:
+            await query.answer("بيانات غير صحيحة.", show_alert=True)
+            return
+        if not await has_permission(chat_id, user.id, "logs", context):
+            await query.answer("ما عندك صلاحية عرض سجل العقوبات.", show_alert=True)
+            return
+        await query.answer()
+        await query.edit_message_text(
+            render_punishment_history(chat_id),
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("↩️ تراجع عن أحدث عقوبة", callback_data=f"pu:{chat_id}")],
+                [InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")],
+            ]),
+        )
+        return
+
+    if action.startswith("pu:"):
+        try:
+            chat_id = int(action.split(":", 1)[1])
+        except ValueError:
+            await query.answer("بيانات غير صحيحة.", show_alert=True)
+            return
+        if not await has_permission(chat_id, user.id, "logs", context):
+            await query.answer("ما عندك صلاحية التراجع من سجل العقوبات.", show_alert=True)
+            return
+        await query.answer()
+        await nexus_undo_last_action(query.message, chat_id, user, context)
+        await query.edit_message_text(
+            render_punishment_history(chat_id),
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("↩️ تراجع عن أحدث عقوبة", callback_data=f"pu:{chat_id}")],
+                [InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")],
+            ]),
+        )
         return
 
     if action.startswith("as:"):
@@ -7741,7 +7781,41 @@ def is_reversible_sanction_action(action):
     )
 
 
-async def nexus_undo_last_action(message, chat_id, user, context):
+async def render_punishment_history(chat_id):
+    """Render this group's recorded sanctions and their undo state."""
+    info = nexus_feature_defaults(chat_data(chat_id))
+    undo_stack = info.get("nexus_undo_stack", [])
+    undone_ids = {
+        str(item.get("source_log_id"))
+        for item in undo_stack
+        if isinstance(item, dict) and item.get("source_log_id")
+    }
+    logs = info.get("logs", [])
+    entries = [
+        item for item in logs
+        if isinstance(item, dict)
+        and is_reversible_sanction_action(item.get("action"))
+        and int(item.get("target_id", 0) or 0) > 0
+    ][-20:]
+    lines = ["📜 سجل العقوبات والتراجع", "", "أحدث 20 عقوبة مسجلة في هذه المجموعة:"]
+    for item in reversed(entries):
+        stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(int(item.get("time", 0) or 0)))
+        log_id = str(item.get("log_id", ""))
+        state = "↩️ تم التراجع" if log_id and log_id in undone_ids else "⏳ مسجلة"
+        lines.append(
+            f"• {item.get('action', 'إجراء')}\n"
+            f"  العضو: {item.get('target') or item.get('target_id')} (ID: {item.get('target_id')})\n"
+            f"  المسؤول: {item.get('actor', 'غير معروف')}\n"
+            f"  الوقت: {stamp}\n"
+            f"  الحالة: {state}"
+        )
+    if not entries:
+        lines.append("ماكو عقوبات مسجلة بعد.")
+    lines.append("\nالتراجع يخضع لصلاحياتك، ولا يغيّر أوامر رفع الكتم والتقييد.")
+    return "\n".join(lines)
+
+
+def nexus_undo_last_action(message, chat_id, user, context):
     info = nexus_feature_defaults(chat_data(chat_id))
     raw_undo_stack = info.setdefault("nexus_undo_stack", [])
     undo_stack = [item for item in raw_undo_stack if isinstance(item, dict)]
