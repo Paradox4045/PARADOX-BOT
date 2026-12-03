@@ -1795,11 +1795,11 @@ def management_keyboard(chat_id, include_logs=True):
     rows = [
         [InlineKeyboardButton("👑 إدارة الرتب والصلاحيات", callback_data=f"rm:{chat_id}")],
         [InlineKeyboardButton("🧠 حالة الدرع الذكي", callback_data=f"shield:{chat_id}")],
-        [InlineKeyboardButton("🛡️ الحماية التلقائية", callback_data=f"ap:{chat_id}")],
+        [InlineKeyboardButton("🛡️ نظام الحماية التلقائي", callback_data=f"ap:{chat_id}")],
         [InlineKeyboardButton("🧭 مركز الأمان", callback_data=f"sec:{chat_id}")],
     ]
     if include_logs:
-        rows.append([InlineKeyboardButton("📋 سجل الإدارة", callback_data=f"al:{chat_id}")])
+        rows.append([InlineKeyboardButton("📜 سجل الإدارة والأحداث", callback_data=f"al:{chat_id}")])
         rows.append([InlineKeyboardButton("📜 سجل العقوبات والتراجع", callback_data=f"ph:{chat_id}")])
     rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
     return InlineKeyboardMarkup(rows)
@@ -2284,7 +2284,7 @@ def statistics_keyboard(chat_id, include_logs=True):
          InlineKeyboardButton("🚫 المحظورون", callback_data=f"sx:{chat_id}:banned")],
         [InlineKeyboardButton("⛔ المقيّدون", callback_data=f"sx:{chat_id}:restricted")],
     ]
-    rows.append([InlineKeyboardButton("📊 مركز الإحصائيات والتقارير", callback_data=f"an:{chat_id}")])
+    rows.append([InlineKeyboardButton("📊 التقارير والإحصائيات", callback_data=f"an:{chat_id}")])
     rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
     return InlineKeyboardMarkup(rows)
 
@@ -2909,7 +2909,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("🛡️ إعدادات الحماية الحالية", callback_data=f"ap:{chat_id}")],
         ]
         if await has_permission(chat_id, user.id, "logs", context):
-            rows.append([InlineKeyboardButton("📋 سجل الإدارة والأحداث", callback_data=f"al:{chat_id}")])
+            rows.append([InlineKeyboardButton("📜 سجل الإدارة والأحداث والأحداث", callback_data=f"al:{chat_id}")])
         rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")])
         await query.answer()
         await query.edit_message_text(
@@ -3158,12 +3158,12 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("💬 الرسائل والتفاعل", callback_data=f"sx:{chat_id}:activity")],
         ]
         if await has_permission(chat_id, user.id, "logs", context):
-            rows.append([InlineKeyboardButton("📋 سجل الإدارة", callback_data=f"sx:{chat_id}:logs")])
+            rows.append([InlineKeyboardButton("📜 سجل الإدارة والأحداث", callback_data=f"sx:{chat_id}:logs")])
         rows.append([InlineKeyboardButton("🧾 إعدادات التقارير اليومية", callback_data=f"report_center:{chat_id}")])
         rows.append([InlineKeyboardButton("⬅️ رجوع للإحصائيات", callback_data=f"sg:{chat_id}")])
         await query.answer()
         await query.edit_message_text(
-            "📊 مركز الإحصائيات والتقارير\n\n"
+            "📊 التقارير والإحصائيات\n\n"
             "يجمع لوحة مراقبة المجموعة والتقارير اليومية الذكية.\n\n"
             "المكونات المجدولة للتطوير:\n"
             "• لوحة مراقبة حالة المجموعة ونشاطها\n"
@@ -3617,7 +3617,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 [
                     [InlineKeyboardButton("👋 الترحيب والتنظيم", callback_data="welcome_center")],
                     [InlineKeyboardButton("🎮 مركز التفاعل والفعاليات", callback_data="activities_center")],
-                    [InlineKeyboardButton("📢 مركز الإعلانات", callback_data="announcements_center")],
+                    [InlineKeyboardButton("📣 إدارة الإعلانات", callback_data="announcements_center")],
                 ],
             ),
             "tools_menu": (
@@ -3705,7 +3705,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif action == "announcements_center":
         await query.edit_message_text(
-            "📢 مركز الإعلانات\n\n"
+            "📣 إدارة الإعلانات\n\n"
             "يجمع إنشاء الإعلانات وجدولتها وتكرارها وتعديلها وإيقافها.\n\n"
             "الجدولة النصية الحالية متاحة لمالك المجموعة بالأوامر:\n"
             "• جدولة رسالة 2h النص المراد إرساله\n"
@@ -3791,12 +3791,12 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 [InlineKeyboardButton("🧠 ذاكرة المجموعة الذكية", callback_data="ai_feature:collective")],
                 [InlineKeyboardButton("🔔 التنبيه المبكر للمشاكل", callback_data="ai_feature:prediction")],
                 [InlineKeyboardButton("👑 المدير التنفيذي الذكي", callback_data="ai_feature:executive")],
-                [InlineKeyboardButton("🧩 تحليل شخصيات الأعضاء", callback_data="ai_feature:profiles")],
+                [InlineKeyboardButton("👤 تحليل أنماط الأعضاء", callback_data="ai_feature:profiles")],
                 [InlineKeyboardButton("📝 ملخص المحادثات", callback_data="ai_recap_info")],
                 [InlineKeyboardButton("⚙️ تشغيل وإيقاف الذكاء", callback_data="ai_control_info")],
                 [InlineKeyboardButton("🧠 إعدادات الذاكرة", callback_data="ai_memory_info")],
                 [InlineKeyboardButton("🗣️ التفاعل الاجتماعي", callback_data="ai_social_info")],
-                [InlineKeyboardButton("👤 التحكم بالتواصل", callback_data="ai_contact_info")],
+                [InlineKeyboardButton("💬 إعدادات التواصل", callback_data="ai_contact_info")],
                 [InlineKeyboardButton("⬅️ رجوع", callback_data="home")],
             ]),
         )
@@ -3821,7 +3821,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "يفهم طلبات المشرفين باللغة الطبيعية، ويتحقق من صلاحيات صاحب الطلب قبل تنفيذ أي إجراء إداري."
             ),
             "profiles": (
-                "🧩 تحليل شخصيات الأعضاء",
+                "👤 تحليل أنماط الأعضاء",
                 "يفهم أنماط التفاعل وأسلوب الحديث بصورة وصفية قابلة للتصحيح، دون تشخيصات أو أحكام ثابتة على الأعضاء."
             ),
         }
@@ -3867,7 +3867,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif action == "ai_contact_info":
         await query.edit_message_text(
-            "👤 التحكم بالتواصل مع نيكسوس\n\n"
+            "💬 إعدادات التواصل مع نيكسوس\n\n"
             "مالك المجموعة يگدر يحدد عضو يتجاهله نيكسوس أو يرجع يتواصل وياه.\n\n"
             "🔇 تجاهل عضو: يا نيكسوس تجاهل ويا @username\n"
             "✅ السماح بالتواصل: يا نيكسوس احچي ويا @username\n\n"
