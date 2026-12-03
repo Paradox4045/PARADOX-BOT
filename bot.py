@@ -1714,6 +1714,7 @@ def role_menu_keyboard(chat_id):
 
 def management_keyboard(chat_id, include_logs=True):
     rows = [
+        [InlineKeyboardButton("🧠 الدرع الذكي", callback_data=f"shield:{chat_id}")],
         [InlineKeyboardButton("🛡️ الحماية التلقائية", callback_data=f"ap:{chat_id}")],
         [InlineKeyboardButton("🧭 مركز الحماية والأمان", callback_data=f"sec:{chat_id}")],
     ]
@@ -2704,6 +2705,41 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             role_menu_text(chat_id),
             reply_markup=role_menu_keyboard(chat_id),
         )
+        return
+
+    if action.startswith("shield:"):
+        try:
+            chat_id = int(action.split(":", 1)[1])
+        except ValueError:
+            await query.answer("معرّف مجموعة غير صحيح.", show_alert=True)
+            return
+        if not await has_permission(chat_id, user.id, "protection", context):
+            await query.answer("ما عندك صلاحية فتح الدرع الذكي.", show_alert=True)
+            return
+        info = chat_data(chat_id)
+        enabled_locks = sum(
+            1 for key in LOCK_TYPES if bool(info["locks"].get(key, False))
+        )
+        raid_enabled = bool(info.get("raid_protection_enabled", True))
+        protection_enabled = bool(info.get("protection_enabled", True))
+        shield_lines = [
+            "🧠 الدرع الذكي",
+            "",
+            f"الحماية العامة: {'🟢 مفعّلة' if protection_enabled else '🔴 متوقفة'}",
+            f"أنواع القفل المفعّلة: {enabled_locks}/{len(LOCK_TYPES)}",
+            f"حماية الهجمات الجماعية: {'🟢 مفعّلة' if raid_enabled else '🔴 متوقفة'}",
+            f"مراقبة دخول البوتات: {'🟢 مفعّلة' if info.get('bot_join_monitor', True) else '🔴 متوقفة'}",
+            "",
+            "الدرع يعرض حالة وسائل الحماية الحالية ويجمع إعداداتها بمكان واحد.",
+            "رصد الهجمات الجماعية يرسل تنبيهاً ويسجل الحدث؛ ما يفرض عقوبة تلقائية على الأعضاء.",
+        ]
+        shield_keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("⚙️ إعدادات الحماية", callback_data=f"ap:{chat_id}")],
+            [InlineKeyboardButton("🧭 مركز الحماية والأمان", callback_data=f"sec:{chat_id}")],
+            [InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")],
+        ])
+        await query.answer()
+        await query.edit_message_text("\\n".join(shield_lines), reply_markup=shield_keyboard)
         return
 
     if action.startswith("sec:"):
