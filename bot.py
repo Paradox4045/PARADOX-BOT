@@ -10465,7 +10465,7 @@ def daily_challenge_text(chat_id):
         })
         save_data()
     return (
-        f"🏁 تحدي اليوم\\n\\nحل المسألة: {state['question']} = ؟\\n"
+        f"🏁 تحدي اليوم\n\nحل المسألة: {state['question']} = ؟\n"
         "أول إجابة صحيحة تحصل على 5 نقاط سمعة. اكتب الناتج برسالة داخل المجموعة."
     )
 
@@ -10722,7 +10722,7 @@ async def handle_game_text(message, chat_id, user, text, context):
             await message.reply_text("⛔ بدء الفعاليات متاح لمالك المجموعة والمشرفين فقط.")
             return True
         await message.reply_text(
-            "🎉 مركز فعاليات نيكسوس\\n\\n"
+            "🎉 مركز فعاليات نيكسوس\n\n"
             "اختاروا الفعالية اللي تريدون تبدوها. كل فعالية تستخدم نقاط وبيانات هذه المجموعة فقط.",
             reply_markup=events_keyboard(),
         )
@@ -10899,7 +10899,7 @@ async def event_callback(update, context):
     if action == "event:games":
         await query.answer()
         await message.reply_text(
-            "🎮 ألعاب نيكسوس\\nاختاروا لعبة من الألعاب الموجودة:",
+            "🎮 ألعاب نيكسوس\nاختاروا لعبة من الألعاب الموجودة:",
             reply_markup=games_keyboard(),
         )
         return
