@@ -550,6 +550,65 @@ def list_group_backups(chat_id):
         return []
     return sorted(folder.glob("*.json"), key=lambda item: item.stat().st_mtime, reverse=True)
 
+def backup_monitor_text(chat_id):
+    """قراءة حالة النسخ وفحص سلامة كل ملف دون تعديل أي نسخة."""
+    info = chat_data(chat_id)
+    backups = list_group_backups(chat_id)
+    valid_count = 0
+    damaged_count = 0
+    latest_payload = None
+    latest_path = backups[0] if backups else None
+
+    for path in backups:
+        try:
+            if path.stat().st_size > MAX_FULL_BACKUP_BYTES:
+                raise ValueError("Backup too large")
+            with path.open("r", encoding="utf-8") as source:
+                payload = json.load(source)
+            if (
+                not isinstance(payload, dict)
+                or payload.get("format") != "PARADOX_GROUP_BACKUP_V1"
+                or str(payload.get("chat_id")) != str(int(chat_id))
+                or not isinstance(payload.get("group"), dict)
+            ):
+                raise ValueError("Invalid group backup")
+            valid_count += 1
+            if path == latest_path:
+                latest_payload = payload
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            damaged_count += 1
+
+    auto_enabled = bool(info.get("auto_backup_enabled", False))
+    next_at = int(info.get("next_auto_backup_at", 0) or 0)
+    auto_state = "🟢 مفعّل" if auto_enabled else "⚪ متوقف"
+    next_text = (
+        time.strftime("%Y-%m-%d %H:%M", time.localtime(next_at))
+        if auto_enabled and next_at > 0 else
+        ("بانتظار أول موعد" if auto_enabled else "غير مجدول")
+    )
+    if latest_path and latest_payload:
+        latest_time = time.strftime(
+            "%Y-%m-%d %H:%M", time.localtime(latest_path.stat().st_mtime)
+        )
+        latest_kind = "تلقائية" if latest_payload.get("automatic") else "يدوية"
+        latest_text = f"{latest_time} ({latest_kind})"
+    elif latest_path:
+        latest_text = "آخر ملف غير سليم"
+    else:
+        latest_text = "ماكو نسخ محفوظة بعد"
+
+    health = "🟢 النسخ المحفوظة سليمة" if damaged_count == 0 else "⚠️ توجد نسخ تحتاج مراجعة"
+    return (
+        "📊 مراقبة النسخ الاحتياطي\\n\\n"
+        f"📦 إجمالي النسخ: {len(backups)} من 20\\n"
+        f"✅ النسخ السليمة: {valid_count}\\n"
+        f"⚠️ النسخ التالفة: {damaged_count}\\n"
+        f"🕒 آخر نسخة: {latest_text}\\n"
+        f"🔄 النسخ التلقائي: {auto_state}\\n"
+        f"⏭️ الموعد القادم: {next_text}\\n\\n"
+        f"{health}"
+    )
+
 
 def resolve_group_backup_id(chat_id, backup_id):
     """Resolve a stable backup filename without allowing path traversal."""
@@ -630,6 +689,7 @@ def backup_menu_keyboard(chat_id):
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("➕ إنشاء نسخة الآن", callback_data=f"bk:create:{chat_id}")],
         [InlineKeyboardButton("🗂️ النسخ السابقة", callback_data=f"bk:list:{chat_id}")],
+        [InlineKeyboardButton("📊 مراقبة النسخ", callback_data=f"bk:monitor:{chat_id}")],
         [InlineKeyboardButton(auto_label, callback_data=f"bk:auto:{chat_id}")],
         [InlineKeyboardButton("⬅️ رجوع", callback_data="home")],
     ])
@@ -2504,6 +2564,14 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.edit_message_text(
                 "💾 النسخ الاحتياطي والاستعادة\n\n"
                 "اختار العملية. هذه النسخ تخص المجموعة المحددة فقط.",
+                reply_markup=backup_menu_keyboard(chat_id),
+            )
+            return
+
+        if operation == "monitor":
+            await query.answer()
+            await query.edit_message_text(
+                backup_monitor_text(chat_id),
                 reply_markup=backup_menu_keyboard(chat_id),
             )
             return
