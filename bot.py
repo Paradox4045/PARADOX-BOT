@@ -2769,9 +2769,9 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ])
         await query.answer()
         await query.edit_message_text(
-            "🎚️ حساسية رصد الهجمات الجماعية\\n\\n"
-            f"الحساسية الحالية: {sensitivity}\\n"
-            f"الحد الحالي: {limit} أعضاء خلال {window} ثانية\\n\\n"
+            "🎚️ حساسية رصد الهجمات الجماعية\n\n"
+            f"الحساسية الحالية: {sensitivity}\n"
+            f"الحد الحالي: {limit} أعضاء خلال {window} ثانية\n\n"
             "كلما زادت الحساسية، يرصد الدرع موجات الانضمام الأصغر بسرعة أكبر. الرصد تنبيه فقط بلا حظر أو كتم تلقائي.",
             reply_markup=keyboard,
         )
@@ -2804,7 +2804,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("⬅️ رجوع للدرع", callback_data=f"shield:{chat_id}")],
         ])
         await query.edit_message_text(
-            f"🧠 تم تحديث حساسية الدرع الذكي\\n\\nالمستوى: {label}\\nحد الرصد: {limit} أعضاء خلال {window} ثانية\\n\\nالتنبيه فقط؛ لا توجد عقوبة تلقائية.",
+            f"🧠 تم تحديث حساسية الدرع الذكي\n\nالمستوى: {label}\nحد الرصد: {limit} أعضاء خلال {window} ثانية\n\nالتنبيه فقط؛ لا توجد عقوبة تلقائية.",
             reply_markup=keyboard,
         )
         return
