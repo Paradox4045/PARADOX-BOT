@@ -9502,6 +9502,25 @@ async def handle_lift_restrictions(message, chat_id, actor, context):
                 await unmute_member(chat_id, target_id, context)
             else:
                 restore_map.pop(key, None)
+        elif selected_key == "muted":
+            # A mute overrides Telegram permissions. When lifting only the mute,
+            # re-apply the remaining text-only restriction instead of leaving
+            # the member fully muted.
+            remaining_restriction = ChatPermissions(
+                can_send_messages=True,
+                can_send_audios=False,
+                can_send_documents=False,
+                can_send_photos=False,
+                can_send_videos=False,
+                can_send_video_notes=False,
+                can_send_voice_notes=False,
+                can_send_polls=False,
+                can_send_other_messages=False,
+                can_add_web_page_previews=False,
+            )
+            await restrict_member_safely(
+                chat_id, target_id, remaining_restriction, context
+            )
 
         if selected_key == "muted":
             muted_records.pop(key, None)
