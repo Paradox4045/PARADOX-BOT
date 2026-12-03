@@ -2908,6 +2908,208 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
+
+    if action == "welcome_center" or action.startswith("welcome_center:"):
+        selected_chat_id = None
+        if action.startswith("welcome_center:"):
+            try:
+                selected_chat_id = int(action.split(":", 1)[1])
+            except ValueError:
+                await query.answer("معرّف مجموعة غير صحيح.", show_alert=True)
+                return
+        if selected_chat_id is None and query.message and query.message.chat.type == ChatType.PRIVATE:
+            rows = []
+            for raw_chat_id, saved_info in data.get("chats", {}).items():
+                try:
+                    group_id = int(raw_chat_id)
+                except (ValueError, TypeError):
+                    continue
+                if not await has_permission(group_id, user.id, "welcome", context):
+                    continue
+                title = (saved_info.get("title") or raw_chat_id)[:42]
+                rows.append([InlineKeyboardButton(f"👥 {title}", callback_data=f"welcome_center:{group_id}")])
+            rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="interaction_menu")])
+            await query.answer()
+            await query.edit_message_text("👋 إعدادات الترحيب المتطور\n\nاختار المجموعة:", reply_markup=InlineKeyboardMarkup(rows))
+            return
+        chat_id = selected_chat_id or (query.message.chat.id if query.message else 0)
+        if not await has_permission(chat_id, user.id, "welcome", context):
+            await query.answer("ما عندك صلاحية إدارة الترحيب بهذه المجموعة.", show_alert=True)
+            return
+        info = chat_data(chat_id)
+        enabled = bool(info.get("welcome", True))
+        await query.answer()
+        await query.edit_message_text(
+            "👋 الترحيب المتطور\n\n"
+            f"الحالة: {'🟢 مفعّل' if enabled else '⚪ متوقف'}\n"
+            f"نص الترحيب الحالي:\n{info.get('welcome_text', '')[:700]}\n\n"
+            "المتغيرات: {name}، {username}، {group}، {members}، {id}.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🟢 إيقاف الترحيب" if enabled else "⚪ تفعيل الترحيب", callback_data=f"welcome_toggle:{chat_id}")],
+                [InlineKeyboardButton("👀 معاينة الترحيب", callback_data=f"welcome_preview:{chat_id}")],
+                [InlineKeyboardButton("✏️ طريقة تخصيص الرسالة", callback_data=f"welcome_help:{chat_id}")],
+                [InlineKeyboardButton("⬅️ رجوع", callback_data="interaction_menu")],
+            ]),
+        )
+        return
+
+    if action.startswith("welcome_toggle:"):
+        try:
+            chat_id = int(action.split(":", 1)[1])
+        except ValueError:
+            await query.answer("معرّف مجموعة غير صحيح.", show_alert=True)
+            return
+        if not await is_group_owner(chat_id, user.id, context):
+            await query.answer("تفعيل وإيقاف الترحيب خاص بمالك المجموعة.", show_alert=True)
+            return
+        info = chat_data(chat_id)
+        info["welcome"] = not bool(info.get("welcome", True))
+        save_data()
+        log_action(chat_id, user, "تفعيل الترحيب" if info["welcome"] else "إيقاف الترحيب")
+        await query.answer("تم تحديث الترحيب.")
+        enabled = bool(info["welcome"])
+        await query.edit_message_text(
+            f"👋 الترحيب المتطور\n\nالحالة: {'🟢 مفعّل' if enabled else '⚪ متوقف'}",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🟢 إيقاف الترحيب" if enabled else "⚪ تفعيل الترحيب", callback_data=f"welcome_toggle:{chat_id}")],
+                [InlineKeyboardButton("👀 معاينة الترحيب", callback_data=f"welcome_preview:{chat_id}")],
+                [InlineKeyboardButton("✏️ طريقة تخصيص الرسالة", callback_data=f"welcome_help:{chat_id}")],
+                [InlineKeyboardButton("⬅️ رجوع", callback_data=f"welcome_center:{chat_id}")],
+            ]),
+        )
+        return
+
+    if action.startswith("welcome_preview:"):
+        try:
+            chat_id = int(action.split(":", 1)[1])
+        except ValueError:
+            await query.answer("معرّف مجموعة غير صحيح.", show_alert=True)
+            return
+        if not await has_permission(chat_id, user.id, "welcome", context):
+            await query.answer("ما عندك صلاحية معاينة الترحيب.", show_alert=True)
+            return
+        info = chat_data(chat_id)
+        try:
+            member_count = await context.bot.get_chat_member_count(chat_id)
+        except TelegramError:
+            member_count = "غير متاح"
+        sample = (
+            info.get("welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت PARADOX 404!")
+            .replace("{name}", "عضو جديد")
+            .replace("{username}", "@new_member")
+            .replace("{group}", str(info.get("title") or chat_id))
+            .replace("{members}", str(member_count))
+            .replace("{id}", "123456789")
+        )
+        try:
+            await context.bot.send_message(chat_id=chat_id, text="👀 معاينة الترحيب\n\n" + sample)
+            await query.answer("أرسلت المعاينة إلى المجموعة.")
+        except TelegramError:
+            await query.answer("تعذر إرسال المعاينة للمجموعة.", show_alert=True)
+        return
+
+    if action.startswith("welcome_help:"):
+        try:
+            chat_id = int(action.split(":", 1)[1])
+        except ValueError:
+            await query.answer("معرّف مجموعة غير صحيح.", show_alert=True)
+            return
+        if not await has_permission(chat_id, user.id, "welcome", context):
+            await query.answer("ما عندك صلاحية عرض إعدادات الترحيب.", show_alert=True)
+            return
+        await query.answer()
+        await query.edit_message_text(
+            "✏️ تخصيص رسالة الترحيب\n\n"
+            "اكتب داخل المجموعة: تعيين ترحيب أهلاً {name} نورت {group}!\n\n"
+            "المتغيرات: {name}، {username}، {group}، {members}، {id}.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ رجوع لإعدادات الترحيب", callback_data=f"welcome_center:{chat_id}")]]),
+        )
+        return
+
+    if action == "report_center" or action.startswith("report_center:"):
+        selected_chat_id = None
+        if action.startswith("report_center:"):
+            try:
+                selected_chat_id = int(action.split(":", 1)[1])
+            except ValueError:
+                await query.answer("معرّف مجموعة غير صحيح.", show_alert=True)
+                return
+        if selected_chat_id is None and query.message and query.message.chat.type == ChatType.PRIVATE:
+            rows = []
+            for raw_chat_id, saved_info in data.get("chats", {}).items():
+                try:
+                    group_id = int(raw_chat_id)
+                except (ValueError, TypeError):
+                    continue
+                if not await has_permission(group_id, user.id, "stats", context):
+                    continue
+                title = (saved_info.get("title") or raw_chat_id)[:42]
+                rows.append([InlineKeyboardButton(f"👥 {title}", callback_data=f"report_center:{group_id}")])
+            rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
+            await query.answer()
+            await query.edit_message_text("🧾 التقارير اليومية\n\nاختار المجموعة:", reply_markup=InlineKeyboardMarkup(rows))
+            return
+        chat_id = selected_chat_id or (query.message.chat.id if query.message else 0)
+        if not await has_permission(chat_id, user.id, "stats", context):
+            await query.answer("ما عندك صلاحية عرض تقارير هذه المجموعة.", show_alert=True)
+            return
+        enabled = bool(chat_data(chat_id).get("nexus_daily_report_enabled", False))
+        await query.answer()
+        await query.edit_message_text(
+            "🧾 التقارير اليومية الذكية\n\n"
+            f"الحالة: {'🟢 مفعّل' if enabled else '⚪ متوقف'}\n"
+            "يعرض نشاط آخر 24 ساعة، الرسائل المتاحة بالسجل، الأعضاء النشطين، أبرز أحداث نيكسوس والعمليات الإدارية.\n"
+            "عند التفعيل يُرسل داخل المجموعة مرة كل 24 ساعة.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🟢 إيقاف التقرير اليومي" if enabled else "⚪ تفعيل التقرير اليومي", callback_data=f"report_toggle:{chat_id}")],
+                [InlineKeyboardButton("📨 إرسال تقرير الآن", callback_data=f"report_now:{chat_id}")],
+                [InlineKeyboardButton("⬅️ رجوع لمركز الإحصائيات", callback_data=f"an:{chat_id}")],
+            ]),
+        )
+        return
+
+    if action.startswith("report_toggle:"):
+        try:
+            chat_id = int(action.split(":", 1)[1])
+        except ValueError:
+            await query.answer("معرّف مجموعة غير صحيح.", show_alert=True)
+            return
+        if not await is_group_owner(chat_id, user.id, context):
+            await query.answer("تفعيل وإيقاف التقرير اليومي خاص بمالك المجموعة.", show_alert=True)
+            return
+        info = chat_data(chat_id)
+        info["nexus_daily_report_enabled"] = not bool(info.get("nexus_daily_report_enabled", False))
+        info["nexus_next_daily_report_at"] = int(time.time()) + 86400 if info["nexus_daily_report_enabled"] else 0
+        save_data()
+        log_action(chat_id, user, "تفعيل التقرير اليومي الذكي" if info["nexus_daily_report_enabled"] else "إيقاف التقرير اليومي الذكي")
+        await query.answer("تم تحديث إعداد التقرير.")
+        enabled = bool(info["nexus_daily_report_enabled"])
+        await query.edit_message_text(
+            f"🧾 التقارير اليومية الذكية\n\nالحالة: {'🟢 مفعّل' if enabled else '⚪ متوقف'}",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🟢 إيقاف التقرير اليومي" if enabled else "⚪ تفعيل التقرير اليومي", callback_data=f"report_toggle:{chat_id}")],
+                [InlineKeyboardButton("📨 إرسال تقرير الآن", callback_data=f"report_now:{chat_id}")],
+                [InlineKeyboardButton("⬅️ رجوع لمركز الإحصائيات", callback_data=f"an:{chat_id}")],
+            ]),
+        )
+        return
+
+    if action.startswith("report_now:"):
+        try:
+            chat_id = int(action.split(":", 1)[1])
+        except ValueError:
+            await query.answer("معرّف مجموعة غير صحيح.", show_alert=True)
+            return
+        if not await has_permission(chat_id, user.id, "stats", context):
+            await query.answer("ما عندك صلاحية إرسال تقرير هذه المجموعة.", show_alert=True)
+            return
+        try:
+            await context.bot.send_message(chat_id=chat_id, text=nexus_daily_report(chat_id))
+            await query.answer("تم إرسال التقرير إلى المجموعة.")
+        except TelegramError:
+            await query.answer("تعذر إرسال التقرير للمجموعة.", show_alert=True)
+        return
+
     if action.startswith("an:"):
         try:
             chat_id = int(action.split(":", 1)[1])
@@ -2923,6 +3125,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ]
         if await has_permission(chat_id, user.id, "logs", context):
             rows.append([InlineKeyboardButton("📋 سجل الإدارة", callback_data=f"sx:{chat_id}:logs")])
+        rows.append([InlineKeyboardButton("🧾 إعدادات التقارير اليومية", callback_data=f"report_center:{chat_id}")])
         rows.append([InlineKeyboardButton("⬅️ رجوع للإحصائيات", callback_data=f"sg:{chat_id}")])
         await query.answer()
         await query.edit_message_text(
@@ -3379,7 +3582,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "interaction_menu": (
                 "💬 التفاعل والترحيب\nاختار القسم المطلوب:",
                 [
-                    [InlineKeyboardButton("👋 الترحيب والتنظيم", callback_data="group_help_welcome")],
+                    [InlineKeyboardButton("👋 الترحيب والتنظيم", callback_data="welcome_center")],
                     [InlineKeyboardButton("🎮 مركز التفاعل والفعاليات", callback_data="activities_center")],
                     [InlineKeyboardButton("📢 مركز الإعلانات", callback_data="announcements_center")],
                 ],
@@ -4912,7 +5115,7 @@ async def handle_extra_group_features(message, chat_id, user, key, context):
         info["welcome_text"] = welcome_body[:900]
         save_data()
         log_action(chat_id, user, "تعديل رسالة الترحيب")
-        await message.reply_text("✅ تم حفظ الترحيب. استخدم {name} للاسم و{username} لليوزر.")
+        await message.reply_text("✅ تم حفظ الترحيب. المتغيرات: {name}، {username}، {group}، {members}، {id}.")
         return True
 
     if key.startswith("كتم مؤقت ") or key.startswith("حظر مؤقت "):
@@ -7440,12 +7643,20 @@ async def welcome_new_members(update, context):
                 )
             continue
         if welcome_enabled:
-            template = chat_data(chat.id).get(
+            info = chat_data(chat.id)
+            template = info.get(
                 "welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت PARADOX 404!"
             )
+            try:
+                member_count = await context.bot.get_chat_member_count(chat.id)
+            except TelegramError:
+                member_count = "غير متاح"
             rendered = (
                 template.replace("{name}", member.full_name)
                 .replace("{username}", "@" + member.username if member.username else "بدون يوزر")
+                .replace("{group}", str(chat.title or "المجموعة"))
+                .replace("{members}", str(member_count))
+                .replace("{id}", str(member.id))
             )
             await message.reply_text(rendered)
 
