@@ -14,6 +14,12 @@ from datetime import timedelta
 from pathlib import Path
 from collections import defaultdict, deque
 
+from game_question_bank import (
+    GAME_QUESTIONS, WHO_QUESTIONS, WORD_QUESTIONS, FAKKIK_QUESTIONS,
+    RIDDLE_QUESTIONS, PUZZLE_QUESTIONS, MATH_QUESTIONS,
+    TRUTH_PROMPTS, DARE_PROMPTS, choose_fresh_question,
+)
+
 import requests
 from nexus_brain_client import NexusBrainClient, NexusBrainSubmissionUncertain
 from nexus_memory_correction import parse_memory_correction
@@ -10400,60 +10406,6 @@ async def moderate(update, context):
 # NEXUS GAMES
 # =========================================================
 
-GAME_QUESTIONS = [
-    {"q": "ما هو الكوكب المعروف بالكوكب الأحمر؟", "a": ["المريخ", "الزهرة", "زحل", "عطارد"], "correct": 0},
-    {"q": "كم عدد أضلاع المثلث؟", "a": ["2", "3", "4", "5"], "correct": 1},
-    {"q": "ما عاصمة العراق؟", "a": ["البصرة", "أربيل", "بغداد", "الموصل"], "correct": 2},
-    {"q": "ما أكبر محيط في العالم؟", "a": ["الأطلسي", "الهندي", "المتجمد", "الهادئ"], "correct": 3},
-]
-WHO_QUESTIONS = [
-    {"q": "أنا كوكب أحمر، ويُعرف بلقب الكوكب الأحمر. من أنا؟", "a": "المريخ"},
-    {"q": "أنا حيوان يُلقّب بملك الغابة. من أنا؟", "a": "الأسد"},
-    {"q": "أنا أسرع حيوان بري. من أنا؟", "a": "الفهد"},
-    {"q": "أنا أداة نعرف بها الوقت. من أنا؟", "a": "الساعة"},
-]
-WORD_QUESTIONS = [
-    {"q": "ب غ د ا د", "a": "بغداد"},
-    {"q": "م ر ي خ", "a": "مريخ"},
-    {"q": "ن ي ك س و س", "a": "نيكسوس"},
-    {"q": "ك ت ا ب", "a": "كتاب"},
-]
-FAKKIK_QUESTIONS = [
-    {"q": "فكك كلمة: بغداد", "a": "ب غ د ا د"},
-    {"q": "فكك كلمة: مريخ", "a": "م ر ي خ"},
-    {"q": "فكك كلمة: كتاب", "a": "ك ت ا ب"},
-    {"q": "فكك كلمة: نيكسوس", "a": "ن ي ك س و س"},
-]
-RIDDLE_QUESTIONS = [
-    {"q": "شيء كلما أخذت منه كبر، شنو هو؟", "a": "الحفرة"},
-    {"q": "إله أسنان لكنه ما يعض، شنو هو؟", "a": "المشط"},
-    {"q": "يمشي بلا رجلين ويبچي بلا عينين، شنو هو؟", "a": "السحاب"},
-    {"q": "شيء تذبحه وتبچي عليه، شنو هو؟", "a": "البصل"},
-]
-PUZZLE_QUESTIONS = [
-    {"q": "عندي مدن بلا بيوت وأنهار بلا ماء، شنو أني؟", "a": "الخريطة"},
-    {"q": "شيء موجود بالسماء وإذا أضفت له حرف صار بالأرض، شنو هو؟", "a": "نجم"},
-    {"q": "شيء يسمع بلا أذن ويحچي بلا لسان، شنو هو؟", "a": "الصدى"},
-]
-MATH_QUESTIONS = [
-    {"q": "إذا عندك 5 تفاحات وأخذت 2، شكد صار عندك؟", "a": "2"},
-    {"q": "كم ناتج 7 × 8؟", "a": "56"},
-    {"q": "عدد إذا ضاعفته وضفت 6 صار 20، شنو هو؟", "a": "7"},
-    {"q": "كم ناتج 100 ÷ 4؟", "a": "25"},
-]
-TRUTH_PROMPTS = [
-    "شنو أكثر موقف مضحك صار وياك؟",
-    "شنو الشي اللي تتمنى تتعلمه؟",
-    "منو أكثر شخص تعتمد عليه؟",
-    "شنو أكثر صفة تحبها بنفسك؟",
-]
-DARE_PROMPTS = [
-    "اكتب جملة تمدح بيها شخصاً من الموجودين بالمجموعة.",
-    "اكتب اسم أكلة تحبها وكأنك تسوي إعلاناً عنها.",
-    "اكتب بيت شعر من تأليفك، حتى لو كان مضحكاً.",
-    "اكتب ثلاث كلمات تصف بيها نيكسوس.",
-]
-
 def events_keyboard():
     """مدخل موحد للفعاليات المتاحة فعلياً داخل المجموعة."""
     return InlineKeyboardMarkup([
@@ -10599,32 +10551,32 @@ async def start_game(chat_id, message, game, starter=None):
 
     state = None
     if game == "who":
-        item = random.choice(WHO_QUESTIONS)
+        item = choose_fresh_question(info, "who", WHO_QUESTIONS)
         state = {"type": "who", "answer": item["a"], "question": item["q"]}
         prompt = "🕵️ **من أنا؟**\n" + item["q"] + "\n\nردّوا على رسالة اللعبة بالجواب."
     elif game == "word":
-        item = random.choice(WORD_QUESTIONS)
+        item = choose_fresh_question(info, "word", WORD_QUESTIONS)
         state = {"type": "word", "answer": item["a"], "question": item["q"]}
         prompt = "🔤 **تحدي الكلمات**\nرتّب الحروف التالية حتى تكوّن كلمة:\n" + item["q"] + "\n\nأول عضو يكتبها صح يفوز!"
     elif game == "fakkik":
-        item = random.choice(FAKKIK_QUESTIONS)
+        item = choose_fresh_question(info, "fakkik", FAKKIK_QUESTIONS)
         state = {"type": "fakkik", "answer": item["a"], "question": item["q"]}
         prompt = "🔀 **فكك**\n" + item["q"] + "\n\nاكتب حروف الكلمة مفصولة بمسافات. أول إجابة صحيحة تفوز بـ3 نقاط ⭐"
     elif game in ("kit", "riddle", "puzzle", "math"):
         if game == "kit":
-            item = random.choice(GAME_QUESTIONS)
+            item = choose_fresh_question(info, "general", GAME_QUESTIONS)
             answer = item["a"][item["correct"]]
             title, question = "🎯 كت", item["q"]
         elif game == "riddle":
-            item = random.choice(RIDDLE_QUESTIONS)
+            item = choose_fresh_question(info, "riddle", RIDDLE_QUESTIONS)
             answer = item["a"]
             title, question = "❓ حزورة", item["q"]
         elif game == "puzzle":
-            item = random.choice(PUZZLE_QUESTIONS)
+            item = choose_fresh_question(info, "puzzle", PUZZLE_QUESTIONS)
             answer = item["a"]
             title, question = "🧩 لغز", item["q"]
         else:
-            item = random.choice(MATH_QUESTIONS)
+            item = choose_fresh_question(info, "math", MATH_QUESTIONS)
             answer = item["a"]
             title, question = "➗ رياضيات", item["q"]
         state = {"type": "text_answer", "answer": answer, "question": question}
@@ -10873,7 +10825,10 @@ async def handle_game_text(message, chat_id, user, text, context, allow_events=T
         if normalized not in ("صراحة", "تحدي"):
             return False
         mode = normalized
-        prompt = random.choice(TRUTH_PROMPTS if mode == "صراحة" else DARE_PROMPTS)
+        prompt = choose_fresh_question(
+            info, "truth" if mode == "صراحة" else "dare",
+            TRUTH_PROMPTS if mode == "صراحة" else DARE_PROMPTS,
+        )
         state.update({"type": "truth_prompt", "player": user.id, "mode": mode})
         sent = await message.reply_text(
             ("💬 صراحة: " if mode == "صراحة" else "😈 تحدي: ") + prompt
