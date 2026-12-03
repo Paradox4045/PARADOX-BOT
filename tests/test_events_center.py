@@ -51,15 +51,16 @@ class EventsCenterTests(unittest.IsolatedAsyncioTestCase):
         info = {"game_state": {}, "game_scores": {}, "nexus_challenges": {}}
         message = FakeMessage()
         user = SimpleNamespace(id=77, full_name="Tester")
+        states = {}
         with patch.object(bot, "chat_data", return_value=info), patch.object(
-            bot, "active_game_states", return_value={}
+            bot, "active_game_states", return_value=states
         ), patch.object(bot, "cleanup_expired_game_states"), patch.object(
             bot, "save_data"
         ):
             await bot.start_game(-100123, message, "truth", user)
         self.assertIn("صراحة أو تحدي", message.replies[0][0])
         self.assertIsNone(message.replies[0][1])
-        self.assertEqual(len(info["game_state"]), 1)
+        self.assertEqual(len(states), 1)
 
     async def test_truth_choice_is_text_and_creates_text_prompt(self):
         info = {"game_state": {}, "game_scores": {}, "nexus_challenges": {}}
