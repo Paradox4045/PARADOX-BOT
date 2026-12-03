@@ -3030,9 +3030,18 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         await query.answer()
         await query.edit_message_text(
-            "✏️ تخصيص رسالة الترحيب\n\n"
-            "اكتب داخل المجموعة: تعيين ترحيب أهلاً {name} نورت {group}!\n\n"
-            "المتغيرات: {name}، {username}، {group}، {members}، {id}.",
+            "✏️ طريقة تخصيص رسالة الترحيب\n\n"
+            "لتغيير الترحيب، اكتب داخل المجموعة:\n"
+            "تعيين ترحيب وبعدها اكتب رسالتك.\n\n"
+            "المتغيرات:\n"
+            "• {name} اسم العضو الجديد\n"
+            "• {group} اسم المجموعة تلقائياً\n"
+            "• {username} معرف العضو\n"
+            "• {members} عدد الأعضاء\n"
+            "• {id} آيدي العضو\n\n"
+            "مثال:\n"
+            "تعيين ترحيب أهلاً {name} نورت {group} ❤️\n\n"
+            "📌 التخصيص متاح لمالك المجموعة فقط.",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ رجوع لإعدادات الترحيب", callback_data=f"welcome_center:{chat_id}")]]),
         )
         return
