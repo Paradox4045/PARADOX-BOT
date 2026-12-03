@@ -10725,10 +10725,10 @@ def game_state_matches_natural_answer(state, normalized, user_id):
     answer = normalize_message(state.get("answer", ""))
     guess = normalized
     if kind == "detective":
-        guess = re.sub(r"^(?:اتهام|اتهم)\\s+", "", guess).strip()
+        guess = re.sub(r"^(?:اتهام|اتهم)\s+", "", guess).strip()
     if kind == "fakkik":
-        guess = re.sub(r"\\s+", "", guess)
-        answer = re.sub(r"\\s+", "", answer)
+        guess = re.sub(r"\s+", "", guess)
+        answer = re.sub(r"\s+", "", answer)
     if kind == "number":
         return guess.isdigit() and guess == answer
     if kind in ("text_answer", "fakkik", "word", "who"):
