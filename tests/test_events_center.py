@@ -113,7 +113,7 @@ class EventsCenterTests(unittest.IsolatedAsyncioTestCase):
         message = FakeMessage()
         message.text = "صراحة وتحدي"
         message.caption = None
-        user = SimpleNamespace(id=77, is_bot=False)
+        user = SimpleNamespace(id=77, is_bot=False, full_name="Tester", username="tester")
         message.chat.title = "Test group"
         update = SimpleNamespace(
             effective_message=message,
@@ -121,7 +121,7 @@ class EventsCenterTests(unittest.IsolatedAsyncioTestCase):
             effective_user=user,
         )
         context = SimpleNamespace()
-        info = {"title": ""}
+        info = {"title": "", "activity": {}}
         active_states = {}
         with (
             patch.object(bot, "handle_nexus_forget_command", new=AsyncMock(return_value=False)),
