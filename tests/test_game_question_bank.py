@@ -2,6 +2,7 @@ import unittest
 
 from game_question_bank import (
     QUESTION_HISTORY_LIMIT,
+    GAME_BANK_TOTAL,
     GAME_QUESTIONS,
     WHO_QUESTIONS,
     WORD_QUESTIONS,
@@ -17,6 +18,9 @@ from game_question_bank import (
 
 
 class GameQuestionBankTests(unittest.TestCase):
+    def test_total_question_bank_has_exactly_two_thousand_items(self):
+        self.assertEqual(GAME_BANK_TOTAL, 2000)
+
     def test_every_pool_has_more_than_twenty_unique_questions(self):
         pools = (
             GAME_QUESTIONS,
