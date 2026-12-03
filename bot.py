@@ -9278,6 +9278,92 @@ async def handle_bot_pause_control(message, chat, user, context):
     return True
 
 
+async def handle_bulk_open_restrictions(message, chat_id, actor, context):
+    """Open every PARADOX-tracked mute or restriction of the requested kind in this group."""
+    raw = (message.text or "").strip()
+    normalized = " ".join(normalize_game_text(raw).replace("_", " ").split())
+    normalized = re.sub(r"^(?:يا\\s+)?(?:نيكسوس|نكسوس)\\s+", "", normalized)
+    commands = {
+        "فتح المكتومين": ("muted", "فك كتم الجميع"),
+        "فتح المقيدين": ("restricted", "رفع التقييد عن الجميع"),
+    }
+    selected = commands.get(normalized)
+    if not selected:
+        return False
+
+    if not await require_permission(message, chat_id, actor, "unmute", context):
+        return True
+
+    info = chat_data(chat_id)
+    record_key, action_label = selected
+    records = info.setdefault(record_key, {})
+    if not records:
+        label = "مكتومين" if record_key == "muted" else "مقيّدين"
+        await message.reply_text(f"ℹ️ ماكو أعضاء {label} مسجلين من PARADOX بهالمجموعة.")
+        return True
+
+    success = failed = skipped = 0
+    restore_map = info.setdefault("restriction_restore", {})
+    for raw_user_id in list(records.keys()):
+        key = str(raw_user_id)
+        try:
+            target_id = int(raw_user_id)
+            member = await context.bot.get_chat_member(chat_id, target_id)
+            status = getattr(member, "status", None)
+            if status in ("kicked", "left") or (
+                status == "restricted" and not bool(getattr(member, "is_member", False))
+            ):
+                skipped += 1
+                continue
+            if status in ("administrator", "creator"):
+                skipped += 1
+                continue
+
+            target_role = assigned_role(chat_id, target_id)
+            if target_role in ROLE_ORDER:
+                actor_role = (
+                    "owner" if await is_group_owner(chat_id, actor.id, context)
+                    else assigned_role(chat_id, actor.id)
+                )
+                actor_level = ROLE_ORDER.index(actor_role) if actor_role in ROLE_ORDER else 99
+                if actor_level >= ROLE_ORDER.index(target_role):
+                    skipped += 1
+                    continue
+
+            if status == "restricted":
+                await unmute_member(chat_id, target_id, context)
+            else:
+                # Telegram already reports normal permissions; remove only PARADOX's stale snapshot.
+                restore_map.pop(key, None)
+
+            records.pop(key, None)
+            # Clear the opposite PARADOX label only after the same member's restriction is restored.
+            if record_key == "muted":
+                info.setdefault("restricted", {}).pop(key, None)
+                info.setdefault("warnings", {}).pop(key, None)
+            else:
+                info.setdefault("muted", {}).pop(key, None)
+            success += 1
+            log_action(chat_id, actor, action_label, member.user)
+        except TelegramError:
+            failed += 1
+            logger.exception("Bulk restriction opening failed for member %s in chat %s", raw_user_id, chat_id)
+        except (TypeError, ValueError):
+            failed += 1
+            logger.exception("Invalid member ID in bulk restriction list: %s", raw_user_id)
+
+    save_data()
+    label = "المكتومين" if record_key == "muted" else "المقيّدين"
+    await message.reply_text(
+        f"🧹 اكتملت عملية فتح {label}.\\n"
+        f"✅ تم الفتح: {success}\\n"
+        f"⏭️ تم التجاوز (غادروا/محظورون/مشرفون أو رتبتهم أعلى): {skipped}\\n"
+        f"❌ تعذر: {failed}\\n"
+        "🔒 الحظر ما تغيّر."
+    )
+    return True
+
+
 async def handle_lift_restrictions(message, chat_id, actor, context):
     """Lift PARADOX mute/restrict state by reply or Telegram user ID; never unban."""
     raw = (message.text or "").strip()
