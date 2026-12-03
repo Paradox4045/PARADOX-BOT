@@ -1600,9 +1600,9 @@ def main_menu(user_id=None):
         ],
         [
             InlineKeyboardButton("💬 التفاعل والترحيب", callback_data="interaction_menu"),
-            InlineKeyboardButton("🧰 الأدوات والخدمات", callback_data="tools_menu"),
+            InlineKeyboardButton("🧰 الأدوات المساعدة", callback_data="tools_menu"),
         ],
-        [InlineKeyboardButton("⚙️ إعدادات المجموعة", callback_data="group_settings_menu")],
+        [InlineKeyboardButton("📋 قوانين المجموعة", callback_data="group_settings_menu")],
     ]
     if user_id is not None and is_bot_owner(user_id):
         rows.append([InlineKeyboardButton(
@@ -3621,14 +3621,14 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 ],
             ),
             "tools_menu": (
-                "🧰 الأدوات والخدمات\nاختار الأداة المطلوبة:",
+                "🧰 الأدوات المساعدة\nاختار الأداة المطلوبة:",
                 [
                     [InlineKeyboardButton("💾 النسخ الاحتياطي والاستعادة", callback_data="backup_center")],
                     [InlineKeyboardButton("📋 دليل الأوامر", callback_data="commands_help")],
                 ],
             ),
             "group_settings_menu": (
-                "⚙️ إعدادات المجموعة\nإدارة إعدادات المجموعة وأدواتها:",
+                "📋 قوانين المجموعة\nإدارة قوانين المجموعة وتعليماتها:",
                 [
                     [InlineKeyboardButton("📋 قوانين المجموعة", callback_data="group_commands_help")],
                 ],
@@ -3743,7 +3743,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "🔒 ذاكرة الملخصات مستقلة لكل مجموعة، وتُحفظ الرسائل النصية لمدة أقصاها 7 أيام.\n\n"
             "ملاحظة: لازم تكون فاتح محادثة نيكسوس بالخاص وضاغط /start حتى يگدر يرسل لك الملخص.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("⬅️ رجوع إلى الأدوات والخدمات", callback_data="tools_menu")],
+                [InlineKeyboardButton("⬅️ رجوع إلى الأدوات المساعدة", callback_data="tools_menu")],
                 [InlineKeyboardButton("🏠 القائمة الرئيسية", callback_data="home")],
             ]),
         )
@@ -3969,7 +3969,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif action == "group_commands_help":
         await query.answer()
         await query.edit_message_text(
-            "⚙️ إعدادات المجموعة — PARADOX 404\n\n"
+            "📋 قوانين المجموعة — PARADOX 404\n\n"
             "أوامر قوانين المجموعة وإدارتها:\n\n"
             "📜 قوانين — عرض قوانين المجموعة\n"
             "✏️ تعيين القوانين — إضافة قوانين المجموعة\n"
