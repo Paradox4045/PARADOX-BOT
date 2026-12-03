@@ -9381,18 +9381,23 @@ async def handle_bulk_open_restrictions(message, chat_id, actor, context):
 
 
 async def handle_lift_restrictions(message, chat_id, actor, context):
-    """Lift PARADOX mute/restrict state by reply or Telegram user ID; never unban."""
+    """Lift a tracked mute, restriction, or both by reply or Telegram user ID; never unban."""
     raw = (message.text or "").strip()
     normalized = " ".join(normalize_game_text(raw).replace("_", " ").split())
-    normalized = re.sub(r"^(?:يا\s+)?(?:نيكسوس|نكسوس)\s+", "", normalized)
+    normalized = re.sub(r"^(?:يا\\s+)?(?:نيكسوس|نكسوس)\\s+", "", normalized)
     match = re.fullmatch(
-        r"/?رفع\s+القيود(?:\s+(?:(?:بالآيدي|بالايدي|id)\s*)?(\d{5,20}))?",
+        r"/?رفع\\s+(القيود|الكتم|التقييد)(?:\\s+(?:(?:بالآيدي|بالايدي|id)\\s*)?(\\d{5,20}))?",
         normalized,
         flags=re.IGNORECASE,
     )
     if not match:
         return False
 
+    command_kind = match.group(1)
+    selected_key = {
+        "الكتم": "muted",
+        "التقييد": "restricted",
+    }.get(command_kind)
     info = chat_data(chat_id)
     delegated = (
         str(actor.id) in info.get("delegates", [])
@@ -9403,16 +9408,20 @@ async def handle_lift_restrictions(message, chat_id, actor, context):
     ):
         return True
 
-    raw_target_id = match.group(1)
+    raw_target_id = match.group(2)
     replied_user = message.reply_to_message.from_user if message.reply_to_message else None
     if raw_target_id:
         target_id = int(raw_target_id)
     elif replied_user:
         target_id = replied_user.id
     else:
+        usage = {
+            "القيود": "رفع القيود 123456789",
+            "الكتم": "رفع الكتم 123456789",
+            "التقييد": "رفع التقييد 123456789",
+        }[command_kind]
         await message.reply_text(
-            "استخدم الأمر بالرد على رسالة الشخص: رفع القيود\n"
-            "أو اكتب: رفع القيود 123456789"
+            f"استخدم الأمر بالرد على رسالة الشخص أو اكتب:\n{usage}"
         )
         return True
 
@@ -9429,7 +9438,7 @@ async def handle_lift_restrictions(message, chat_id, actor, context):
 
     status = getattr(target_member, "status", None)
     if status == "kicked":
-        await message.reply_text("🚫 هذا العضو محظور. أمر «رفع القيود» ما يغيّر الحظر نهائياً.")
+        await message.reply_text("🚫 هذا العضو محظور. أوامر رفع الكتم والتقييد ما تغيّر الحظر نهائياً.")
         return True
     if status == "left" or (
         status == "restricted" and not bool(getattr(target_member, "is_member", False))
@@ -9460,36 +9469,79 @@ async def handle_lift_restrictions(message, chat_id, actor, context):
             return True
 
     key = str(target_id)
+    muted_records = info.setdefault("muted", {})
+    restricted_records = info.setdefault("restricted", {})
     restore_map = info.setdefault("restriction_restore", {})
-    had_bot_record = (
-        key in info.setdefault("muted", {})
-        or key in info.setdefault("restricted", {})
-        or key in restore_map
-    )
-    is_restricted = status == "restricted"
-    if not had_bot_record:
-        await message.reply_text(f"ℹ️ {target.full_name} ما عليه كتم أو تقييد مسجّل من PARADOX.")
-        return True
+    has_mute = key in muted_records
+    has_restriction = key in restricted_records
+
+    if selected_key == "muted":
+        if not has_mute:
+            await message.reply_text(f"ℹ️ {target.full_name} ما عليه كتم مسجّل من PARADOX.")
+            return True
+        other_exists = has_restriction
+        label = "الكتم"
+    elif selected_key == "restricted":
+        if not has_restriction:
+            await message.reply_text(f"ℹ️ {target.full_name} ما عليه تقييد مسجّل من PARADOX.")
+            return True
+        other_exists = has_mute
+        label = "التقييد"
+    else:
+        if not (has_mute or has_restriction or key in restore_map):
+            await message.reply_text(f"ℹ️ {target.full_name} ما عليه كتم أو تقييد مسجّل من PARADOX.")
+            return True
+        other_exists = False
+        label = "الكتم والتقييد"
 
     try:
-        if is_restricted:
-            # Restore any permissions that existed before PARADOX applied its restriction.
-            await unmute_member(chat_id, target_id, context)
-        else:
-            # Telegram already reports normal membership; clear only stale PARADOX metadata.
-            restore_map.pop(key, None)
+        # If the other restriction category is still active, preserve Telegram's
+        # current restricted permissions and only clear the requested metadata.
+        if not other_exists:
+            if status == "restricted":
+                await unmute_member(chat_id, target_id, context)
+            else:
+                restore_map.pop(key, None)
+        elif selected_key == "muted":
+            # A mute overrides Telegram permissions. When lifting only the mute,
+            # re-apply the remaining text-only restriction instead of leaving
+            # the member fully muted.
+            remaining_restriction = ChatPermissions(
+                can_send_messages=True,
+                can_send_audios=False,
+                can_send_documents=False,
+                can_send_photos=False,
+                can_send_videos=False,
+                can_send_video_notes=False,
+                can_send_voice_notes=False,
+                can_send_polls=False,
+                can_send_other_messages=False,
+                can_add_web_page_previews=False,
+            )
+            await restrict_member_safely(
+                chat_id, target_id, remaining_restriction, context
+            )
 
-        info["muted"].pop(key, None)
-        info["restricted"].pop(key, None)
+        if selected_key == "muted":
+            muted_records.pop(key, None)
+        elif selected_key == "restricted":
+            restricted_records.pop(key, None)
+        else:
+            muted_records.pop(key, None)
+            restricted_records.pop(key, None)
+
+        if not (key in muted_records or key in restricted_records):
+            restore_map.pop(key, None)
+        info.setdefault("warnings", {}).pop(key, None) if selected_key in (None, "muted") else None
         save_data()
-        log_action(chat_id, actor, "رفع قيود الكتم والتقييد", target)
+        log_action(chat_id, actor, f"رفع {label}", target)
         await message.reply_text(
-            f"✅ تم رفع قيود PARADOX عن {target.full_name}.\n"
+            f"✅ تم رفع {label} عن {target.full_name}.\n"
             "🔒 الحظر وأي إجراء حظر منفصل ما تغيّر."
         )
     except TelegramError:
-        logger.exception("Could not lift mute/restriction for %s", target_id)
-        await message.reply_text("❌ تعذر رفع القيود من تيليجرام. تأكد من صلاحية البوت كمسؤول ومن رتبة العضو.")
+        logger.exception("Could not lift %s for %s", label, target_id)
+        await message.reply_text("❌ تعذر رفع الإجراء من تيليجرام. تأكد من صلاحية البوت كمسؤول ومن رتبة العضو.")
     return True
 
 
