@@ -1794,9 +1794,9 @@ def role_menu_keyboard(chat_id):
 def management_keyboard(chat_id, include_logs=True):
     rows = [
         [InlineKeyboardButton("👑 إدارة الرتب والصلاحيات", callback_data=f"rm:{chat_id}")],
-        [InlineKeyboardButton("🧠 الدرع الذكي", callback_data=f"shield:{chat_id}")],
+        [InlineKeyboardButton("🧠 حالة الدرع الذكي", callback_data=f"shield:{chat_id}")],
         [InlineKeyboardButton("🛡️ الحماية التلقائية", callback_data=f"ap:{chat_id}")],
-        [InlineKeyboardButton("🧭 مركز الحماية والأمان", callback_data=f"sec:{chat_id}")],
+        [InlineKeyboardButton("🧭 مركز الأمان", callback_data=f"sec:{chat_id}")],
     ]
     if include_logs:
         rows.append([InlineKeyboardButton("📋 سجل الإدارة", callback_data=f"al:{chat_id}")])
@@ -2810,7 +2810,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         raid_enabled = bool(info.get("raid_protection_enabled", True))
         protection_enabled = bool(info.get("protection_enabled", True))
         shield_lines = [
-            "🧠 الدرع الذكي",
+            "🧠 حالة الدرع الذكي",
             "",
             f"الحماية العامة: {'🟢 مفعّلة' if protection_enabled else '🔴 متوقفة'}",
             f"أنواع القفل المفعّلة: {enabled_locks}/{len(LOCK_TYPES)}",
@@ -2823,7 +2823,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         shield_keyboard = InlineKeyboardMarkup([
             [InlineKeyboardButton("🎚️ حساسية رصد الهجمات", callback_data=f"shield_sensitivity:{chat_id}")],
             [InlineKeyboardButton("⚙️ إعدادات الحماية", callback_data=f"ap:{chat_id}")],
-            [InlineKeyboardButton("🧭 مركز الحماية والأمان", callback_data=f"sec:{chat_id}")],
+            [InlineKeyboardButton("🧭 مركز الأمان", callback_data=f"sec:{chat_id}")],
             [InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")],
         ])
         await query.answer()
@@ -2913,7 +2913,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")])
         await query.answer()
         await query.edit_message_text(
-            "🧭 مركز الحماية والأمان\n\n"
+            "🧭 مركز الأمان\n\n"
             "يجمع أدوات الحماية وسجل الأحداث في مكان واحد.\n\n"
             "المكونات المجدولة للتطوير:\n"
             "• مركز العمليات الذكي\n"
@@ -3608,7 +3608,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "members_menu": (
                 "👥 إدارة الأعضاء\nاختار الأداة المطلوبة:",
                 [
-                    [InlineKeyboardButton("⭐ نظام السمعة والتقييم", callback_data="reputation_center")],
+                    [InlineKeyboardButton("⭐ السمعة والإنجازات", callback_data="reputation_center")],
                     [InlineKeyboardButton("📋 أوامر الأعضاء", callback_data="voice_commands_members")],
                 ],
             ),
@@ -3630,7 +3630,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "group_settings_menu": (
                 "⚙️ إعدادات المجموعة\nإدارة إعدادات المجموعة وأدواتها:",
                 [
-                    [InlineKeyboardButton("📋 إعدادات وأوامر المجموعة", callback_data="group_commands_help")],
+                    [InlineKeyboardButton("📋 قوانين المجموعة", callback_data="group_commands_help")],
                 ],
             ),
             "bot_owner_menu": (
@@ -3681,7 +3681,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif action == "reputation_center":
         await query.edit_message_text(
-            "⭐ نظام السمعة والتقييم\n\n"
+            "⭐ السمعة والإنجازات\n\n"
             "النظام يعمل لكل مجموعة بصورة مستقلة: نقاط السمعة، مكافأة تحدي اليوم، وأوسمة تُحسب من النشاط والسمعة والانتصارات. "
             "الأوامر: السمعة، نقاط سمعتي، إنجازاتي، إنجازات المجموعة (للإدارة)، متجر السمعة، شراء لقب ذهبي/مميز/اسطوري.\n\n"
             "✅ الحالة: متاح — استخدم الأوامر أعلاه.",
