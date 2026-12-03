@@ -2930,7 +2930,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 rows.append([InlineKeyboardButton(f"👥 {title}", callback_data=f"welcome_center:{group_id}")])
             rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="interaction_menu")])
             await query.answer()
-            await query.edit_message_text("👋 إعدادات الترحيب المتطور\\n\\nاختار المجموعة:", reply_markup=InlineKeyboardMarkup(rows))
+            await query.edit_message_text("👋 إعدادات الترحيب المتطور\n\nاختار المجموعة:", reply_markup=InlineKeyboardMarkup(rows))
             return
         chat_id = selected_chat_id or (query.message.chat.id if query.message else 0)
         if not await has_permission(chat_id, user.id, "welcome", context):
@@ -2940,9 +2940,9 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         enabled = bool(info.get("welcome", True))
         await query.answer()
         await query.edit_message_text(
-            "👋 الترحيب المتطور\\n\\n"
-            f"الحالة: {'🟢 مفعّل' if enabled else '⚪ متوقف'}\\n"
-            f"نص الترحيب الحالي:\\n{info.get('welcome_text', '')[:700]}\\n\\n"
+            "👋 الترحيب المتطور\n\n"
+            f"الحالة: {'🟢 مفعّل' if enabled else '⚪ متوقف'}\n"
+            f"نص الترحيب الحالي:\n{info.get('welcome_text', '')[:700]}\n\n"
             "المتغيرات: {name}، {username}، {group}، {members}، {id}.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🟢 إيقاف الترحيب" if enabled else "⚪ تفعيل الترحيب", callback_data=f"welcome_toggle:{chat_id}")],
@@ -2969,7 +2969,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer("تم تحديث الترحيب.")
         enabled = bool(info["welcome"])
         await query.edit_message_text(
-            f"👋 الترحيب المتطور\\n\\nالحالة: {'🟢 مفعّل' if enabled else '⚪ متوقف'}",
+            f"👋 الترحيب المتطور\n\nالحالة: {'🟢 مفعّل' if enabled else '⚪ متوقف'}",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🟢 إيقاف الترحيب" if enabled else "⚪ تفعيل الترحيب", callback_data=f"welcome_toggle:{chat_id}")],
                 [InlineKeyboardButton("👀 معاينة الترحيب", callback_data=f"welcome_preview:{chat_id}")],
@@ -2994,7 +2994,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except TelegramError:
             member_count = "غير متاح"
         sample = (
-            info.get("welcome_text", "أهلاً وسهلاً {name} 🌟\\nنورت PARADOX 404!")
+            info.get("welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت PARADOX 404!")
             .replace("{name}", "عضو جديد")
             .replace("{username}", "@new_member")
             .replace("{group}", str(info.get("title") or chat_id))
@@ -3002,7 +3002,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             .replace("{id}", "123456789")
         )
         try:
-            await context.bot.send_message(chat_id=chat_id, text="👀 معاينة الترحيب\\n\\n" + sample)
+            await context.bot.send_message(chat_id=chat_id, text="👀 معاينة الترحيب\n\n" + sample)
             await query.answer("أرسلت المعاينة إلى المجموعة.")
         except TelegramError:
             await query.answer("تعذر إرسال المعاينة للمجموعة.", show_alert=True)
@@ -3019,8 +3019,8 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         await query.answer()
         await query.edit_message_text(
-            "✏️ تخصيص رسالة الترحيب\\n\\n"
-            "اكتب داخل المجموعة: تعيين ترحيب أهلاً {name} نورت {group}!\\n\\n"
+            "✏️ تخصيص رسالة الترحيب\n\n"
+            "اكتب داخل المجموعة: تعيين ترحيب أهلاً {name} نورت {group}!\n\n"
             "المتغيرات: {name}، {username}، {group}، {members}، {id}.",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ رجوع لإعدادات الترحيب", callback_data=f"welcome_center:{chat_id}")]]),
         )
@@ -3047,7 +3047,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 rows.append([InlineKeyboardButton(f"👥 {title}", callback_data=f"report_center:{group_id}")])
             rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
             await query.answer()
-            await query.edit_message_text("🧾 التقارير اليومية\\n\\nاختار المجموعة:", reply_markup=InlineKeyboardMarkup(rows))
+            await query.edit_message_text("🧾 التقارير اليومية\n\nاختار المجموعة:", reply_markup=InlineKeyboardMarkup(rows))
             return
         chat_id = selected_chat_id or (query.message.chat.id if query.message else 0)
         if not await has_permission(chat_id, user.id, "stats", context):
@@ -3056,9 +3056,9 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         enabled = bool(chat_data(chat_id).get("nexus_daily_report_enabled", False))
         await query.answer()
         await query.edit_message_text(
-            "🧾 التقارير اليومية الذكية\\n\\n"
-            f"الحالة: {'🟢 مفعّل' if enabled else '⚪ متوقف'}\\n"
-            "يعرض نشاط آخر 24 ساعة، الرسائل المتاحة بالسجل، الأعضاء النشطين، أبرز أحداث نيكسوس والعمليات الإدارية.\\n"
+            "🧾 التقارير اليومية الذكية\n\n"
+            f"الحالة: {'🟢 مفعّل' if enabled else '⚪ متوقف'}\n"
+            "يعرض نشاط آخر 24 ساعة، الرسائل المتاحة بالسجل، الأعضاء النشطين، أبرز أحداث نيكسوس والعمليات الإدارية.\n"
             "عند التفعيل يُرسل داخل المجموعة مرة كل 24 ساعة.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🟢 إيقاف التقرير اليومي" if enabled else "⚪ تفعيل التقرير اليومي", callback_data=f"report_toggle:{chat_id}")],
@@ -3085,7 +3085,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer("تم تحديث إعداد التقرير.")
         enabled = bool(info["nexus_daily_report_enabled"])
         await query.edit_message_text(
-            f"🧾 التقارير اليومية الذكية\\n\\nالحالة: {'🟢 مفعّل' if enabled else '⚪ متوقف'}",
+            f"🧾 التقارير اليومية الذكية\n\nالحالة: {'🟢 مفعّل' if enabled else '⚪ متوقف'}",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🟢 إيقاف التقرير اليومي" if enabled else "⚪ تفعيل التقرير اليومي", callback_data=f"report_toggle:{chat_id}")],
                 [InlineKeyboardButton("📨 إرسال تقرير الآن", callback_data=f"report_now:{chat_id}")],
@@ -7645,7 +7645,7 @@ async def welcome_new_members(update, context):
         if welcome_enabled:
             info = chat_data(chat.id)
             template = info.get(
-                "welcome_text", "أهلاً وسهلاً {name} 🌟\\nنورت PARADOX 404!"
+                "welcome_text", "أهلاً وسهلاً {name} 🌟\nنورت PARADOX 404!"
             )
             try:
                 member_count = await context.bot.get_chat_member_count(chat.id)
