@@ -4888,6 +4888,39 @@ async def delete_song(update, context):
     await message.reply_text("🗑️ تم حذف الأغنية من مكتبة المجموعة.")
 
 
+def _search_itunes_catalog(query):
+    """Search Apple's public catalog for track metadata, official links and short previews."""
+    response = requests.get(
+        "https://itunes.apple.com/search",
+        params={
+            "term": query,
+            "entity": "song",
+            "media": "music",
+            "country": "IQ",
+            "limit": 8,
+        },
+        headers={"User-Agent": "PARADOX-404-NEXUS/1.0"},
+        timeout=(8, 18),
+    )
+    response.raise_for_status()
+    payload = response.json()
+    matches = []
+    for item in payload.get("results", []):
+        title = str(item.get("trackName") or "").strip()
+        artist = str(item.get("artistName") or "").strip()
+        track_url = str(item.get("trackViewUrl") or "").strip()
+        if not title or not track_url.startswith("https://"):
+            continue
+        preview_url = str(item.get("previewUrl") or "").strip()
+        matches.append({
+            "title": title[:64],
+            "artist": artist[:64],
+            "track_url": track_url,
+            "preview_url": preview_url if preview_url.startswith("https://") else "",
+        })
+    return matches
+
+
 async def search_song(message, chat_id, query):
     query = (query or "").strip()
     if not query:
@@ -4907,7 +4940,7 @@ async def search_song(message, chat_id, query):
             await message.reply_audio(
                 audio=song["file_id"],
                 title=song["name"][:64],
-                caption=f"🎵 {song['name']}\nمن مكتبة المجموعة — PARADOX 404",
+                caption=f"🎵 {song['name']}\\nمن مكتبة المجموعة — PARADOX 404",
                 reply_to_message_id=message.message_id,
             )
         except TelegramError:
@@ -4919,57 +4952,75 @@ async def search_song(message, chat_id, query):
         await message.reply_text("مكتبة المجموعة تعمل، لكن البحث الخارجي عن الأغاني متوقف حالياً.")
         return
 
-    if not JAMENDO_CLIENT_ID:
-        await message.reply_text(
-            "🔎 ما لكيت الأغنية بمكتبة المجموعة، ومصدر Jamendo بعده مو متهيأ. "
-            "مالك البوت يحتاج يضيف JAMENDO_CLIENT_ID حتى يشتغل البحث الخارجي."
-        )
-        return
-
-    status = await message.reply_text("🔎 نيكسوس دا يبحث في Jamendo عن ملف مسموح تنزيله…")
+    status = await message.reply_text("🔎 نيكسوس دا يبحث عن الأغنية بالمصادر المتاحة…")
     temp_path = None
     try:
-        result = await asyncio.to_thread(_search_jamendo_audio, query)
-        if not result:
+        # First preference: a complete audio file explicitly allowed for download.
+        if JAMENDO_CLIENT_ID:
+            try:
+                result = await asyncio.to_thread(_search_jamendo_audio, query)
+            except Exception as error:
+                logger.warning("Jamendo unavailable; falling back to catalog search: %s", error)
+                result = None
+
+            if result:
+                temp_path = result["path"]
+                caption_parts = [
+                    f"🎵 {result['title']}",
+                    f"👤 {result['artist']}" if result["artist"] else "",
+                    "ملف صوتي كامل — Jamendo",
+                    f"الترخيص: {result['license']}",
+                    f"صفحة المصدر: {result['source_url']}" if result["source_url"] else "",
+                ]
+                with open(temp_path, "rb") as audio_file:
+                    await message.reply_audio(
+                        audio=audio_file,
+                        title=result["title"][:64],
+                        performer=result["artist"][:64] if result["artist"] else None,
+                        caption="\\n".join(part for part in caption_parts if part)[:900],
+                        reply_to_message_id=message.message_id,
+                        read_timeout=60,
+                        write_timeout=60,
+                        connect_timeout=20,
+                        pool_timeout=20,
+                    )
+                await status.delete()
+                return
+
+        # Commercial catalog fallback: official listening links and short previews.
+        tracks = await asyncio.to_thread(_search_itunes_catalog, query)
+        if not tracks:
             await status.edit_text(
-                "ما لكيت نتيجة في Jamendo تسمح بالتنزيل وتحمل ترخيص Creative Commons واضح."
+                "ما لكيت نتيجة مطابقة. جرّب اسم الأغنية ويا اسم المغني، أو أضفها لمكتبة المجموعة."
             )
             return
 
-        temp_path = result["path"]
-        caption_parts = [
-            f"🎵 {result['title']}",
-            f"👤 {result['artist']}" if result["artist"] else "",
-            "المصدر: Jamendo",
-            f"الترخيص: {result['license']}",
-            f"صفحة المصدر: {result['source_url']}" if result["source_url"] else "",
-        ]
-        with open(temp_path, "rb") as audio_file:
+        lines = ["🎵 نتائج البحث:"]
+        for index, track in enumerate(tracks[:5], start=1):
+            artist_part = f" — {track['artist']}" if track["artist"] else ""
+            lines.append(f"{index}. {track['title']}{artist_part}\\n{track['track_url']}")
+        lines.append("\\nملاحظة: روابط الاستماع رسمية. المقطع الصوتي إن توفر هو معاينة قصيرة، مو الأغنية كاملة.")
+        await status.edit_text("\\n".join(lines), disable_web_page_preview=True)
+
+        first = tracks[0]
+        if first["preview_url"]:
             await message.reply_audio(
-                audio=audio_file,
-                title=result["title"][:64],
-                performer=result["artist"][:64] if result["artist"] else None,
-                caption="\n".join(part for part in caption_parts if part)[:900],
+                audio=first["preview_url"],
+                title=first["title"],
+                performer=first["artist"] or None,
+                caption=(
+                    f"🎧 معاينة قصيرة للأغنية: {first['title']}\\n"
+                    "الاستماع الكامل من الرابط الرسمي أعلاه."
+                ),
                 reply_to_message_id=message.message_id,
-                read_timeout=60,
-                write_timeout=60,
-                connect_timeout=20,
-                pool_timeout=20,
             )
-        await status.delete()
-    except RuntimeError as error:
-        if str(error) == "JAMENDO_CLIENT_ID_MISSING":
-            await status.edit_text("مصدر Jamendo يحتاج إعداد Client ID أولاً.")
-        else:
-            logger.exception("Jamendo search failed: %s", error)
-            await status.edit_text("⚠️ تعذر البحث في Jamendo حالياً.")
     except requests.RequestException:
-        logger.exception("Jamendo request failed")
-        await status.edit_text("⚠️ تعذر الاتصال بـ Jamendo حالياً. جرّب بعد قليل.")
+        logger.exception("Song catalogue request failed")
+        await status.edit_text("⚠️ تعذر الاتصال بمصادر البحث حالياً. جرّب بعد قليل.")
     except Exception:
-        logger.exception("Jamendo song processing failed")
+        logger.exception("Song search failed")
         try:
-            await status.edit_text("❌ ما كدرت أجهّز الملف الصوتي هالمرة.")
+            await status.edit_text("❌ صار خلل أثناء تجهيز نتيجة البحث.")
         except TelegramError:
             pass
     finally:
