@@ -2734,12 +2734,79 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "رصد الهجمات الجماعية يرسل تنبيهاً ويسجل الحدث؛ ما يفرض عقوبة تلقائية على الأعضاء.",
         ]
         shield_keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🎚️ حساسية رصد الهجمات", callback_data=f"shield_sensitivity:{chat_id}")],
             [InlineKeyboardButton("⚙️ إعدادات الحماية", callback_data=f"ap:{chat_id}")],
             [InlineKeyboardButton("🧭 مركز الحماية والأمان", callback_data=f"sec:{chat_id}")],
             [InlineKeyboardButton("⬅️ رجوع", callback_data=f"mg:{chat_id}")],
         ])
         await query.answer()
         await query.edit_message_text("\n".join(shield_lines), reply_markup=shield_keyboard)
+        return
+
+    if action.startswith("shield_sensitivity:"):
+        try:
+            chat_id = int(action.split(":", 1)[1])
+        except ValueError:
+            await query.answer("معرّف مجموعة غير صحيح.", show_alert=True)
+            return
+        if not await has_permission(chat_id, user.id, "protection", context):
+            await query.answer("ما عندك صلاحية تعديل حساسية الدرع.", show_alert=True)
+            return
+        info = chat_data(chat_id)
+        limit = int(info.get("raid_join_limit", 5))
+        window = int(info.get("raid_window_seconds", 30))
+        if limit <= 3 and window <= 15:
+            sensitivity = "عالية 🔴"
+        elif limit >= 8 and window >= 60:
+            sensitivity = "منخفضة 🟢"
+        else:
+            sensitivity = "متوسطة 🟡"
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🟢 منخفضة — 8 أعضاء / 60 ثانية", callback_data=f"shield_set_sensitivity:{chat_id}:low")],
+            [InlineKeyboardButton("🟡 متوسطة — 5 أعضاء / 30 ثانية", callback_data=f"shield_set_sensitivity:{chat_id}:medium")],
+            [InlineKeyboardButton("🔴 عالية — 3 أعضاء / 15 ثانية", callback_data=f"shield_set_sensitivity:{chat_id}:high")],
+            [InlineKeyboardButton("⬅️ رجوع للدرع", callback_data=f"shield:{chat_id}")],
+        ])
+        await query.answer()
+        await query.edit_message_text(
+            "🎚️ حساسية رصد الهجمات الجماعية\\n\\n"
+            f"الحساسية الحالية: {sensitivity}\\n"
+            f"الحد الحالي: {limit} أعضاء خلال {window} ثانية\\n\\n"
+            "كلما زادت الحساسية، يرصد الدرع موجات الانضمام الأصغر بسرعة أكبر. الرصد تنبيه فقط بلا حظر أو كتم تلقائي.",
+            reply_markup=keyboard,
+        )
+        return
+
+    if action.startswith("shield_set_sensitivity:"):
+        try:
+            _, _, raw_chat, level = action.split(":", 3)
+            chat_id = int(raw_chat)
+        except (ValueError, TypeError):
+            await query.answer("بيانات غير صحيحة.", show_alert=True)
+            return
+        if level not in {"low", "medium", "high"}:
+            await query.answer("مستوى حساسية غير معروف.", show_alert=True)
+            return
+        if not await has_permission(chat_id, user.id, "protection", context):
+            await query.answer("ما عندك صلاحية تعديل حساسية الدرع.", show_alert=True)
+            return
+        presets = {"low": (8, 60), "medium": (5, 30), "high": (3, 15)}
+        limit, window = presets[level]
+        info = chat_data(chat_id)
+        info["raid_join_limit"] = limit
+        info["raid_window_seconds"] = window
+        save_data()
+        label = {"low": "منخفضة", "medium": "متوسطة", "high": "عالية"}[level]
+        log_action(chat_id, user, f"تغيير حساسية الدرع الذكي إلى {label} ({limit}/{window})")
+        await query.answer(f"تم ضبط الحساسية: {label}.")
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🎚️ تغيير الحساسية", callback_data=f"shield_sensitivity:{chat_id}")],
+            [InlineKeyboardButton("⬅️ رجوع للدرع", callback_data=f"shield:{chat_id}")],
+        ])
+        await query.edit_message_text(
+            f"🧠 تم تحديث حساسية الدرع الذكي\\n\\nالمستوى: {label}\\nحد الرصد: {limit} أعضاء خلال {window} ثانية\\n\\nالتنبيه فقط؛ لا توجد عقوبة تلقائية.",
+            reply_markup=keyboard,
+        )
         return
 
     if action.startswith("sec:"):
